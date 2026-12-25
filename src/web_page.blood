@@ -1,0 +1,230 @@
+namespace FastShare.web_page
+
+/// Returns the self-contained, zero-CDN, zero-permission mobile web UI.
+/// Works on iPhone Safari, Android Chrome, iPad, and desktop browsers over Home Wi-Fi.
+pub fn html() -> str {
+    r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="referrer" content="no-referrer" />
+<title>FastShare — Home Wi-Fi Photo Sync</title>
+<style>
+:root{color-scheme:dark light;--bg:#0e1116;--card:#161b22;--line:#2b3240;--fg:#f4f7fb;--muted:#98a4b8;--accent:#2f81f7;--ok:#2ea043;--warn:#d29922;--bad:#f85149}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:720px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h1{font-size:20px;margin:0;display:flex;align-items:center;gap:8px}
+.badge{font-size:11px;padding:3px 9px;border-radius:999px;background:#1f2a3d;color:#79b8ff;border:1px solid #2f4361;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.muted{color:var(--muted);font-size:13px;line-height:1.45}
+.alert{border-color:#5a4419;background:#20190c;color:#f3cf7a;font-size:12.5px;padding:10px 12px;border-radius:10px;margin-bottom:14px}
+input[type=text]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0e13;color:var(--fg);font-size:15px;margin:8px 0 12px}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 16px;border-radius:11px;border:none;background:var(--accent);color:#fff;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+button.secondary{background:#242b38;color:var(--fg);border:1px solid var(--line)}
+.pin{font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:14px 0;font-variant-numeric:tabular-nums;color:#79b8ff}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tab{flex:1;padding:9px 8px;border-radius:10px;border:1px solid var(--line);background:#121720;color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#11161f}
+.item-name{font-size:14px;font-weight:600;word-break:break-all}
+.item-meta{font-size:12px;color:var(--muted)}
+.group-title{font-size:12px;font-weight:700;color:#79b8ff;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.5px}
+.status{font-size:13px;margin-top:10px;min-height:18px}
+.ok{color:#56d364}.bad{color:#ff7b72}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>FastShare <span class="badge">Home Wi-Fi</span></h1>
+  <span id="conn" class="muted">Checking…</span>
+</header>
+
+<div class="alert">
+  <strong>Home Wi-Fi only (v1):</strong> Photos stay strictly inside your home network — zero cloud, zero extra phone permissions. Browser mode always uses <strong>Copy &amp; Keep Both</strong>.
+</div>
+
+<section id="pairView" class="card hide">
+  <h2 style="margin:0 0 6px;font-size:17px">Connect this phone to your PC</h2>
+  <p class="muted" style="margin:0">Enter a friendly name, then click <strong>Approve</strong> on your computer when the 6-digit PIN matches.</p>
+  <input id="devName" type="text" placeholder="e.g. My iPhone" maxlength="36" />
+  <button id="pairBtn" type="button">Request Connection</button>
+  <div id="pinBox" class="hide">
+    <p class="muted" style="text-align:center;margin:14px 0 0">Confirm this PIN on your PC:</p>
+    <div id="pinCode" class="pin">------</div>
+    <p id="pairWait" class="muted" style="text-align:center;margin:0">Waiting for PC approval…</p>
+  </div>
+  <div id="pairErr" class="status bad"></div>
+</section>
+
+<section id="appView" class="hide">
+  <div class="card">
+    <h2 style="margin:0 0 6px;font-size:17px">Send Photos &amp; Videos</h2>
+    <p class="muted" style="margin:0 0 12px">Uses your phone's built-in photo picker — FastShare never requests camera, mic, contacts, or location access.</p>
+    <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
+    <button id="sendBtn" type="button">Choose Photos from Gallery</button>
+    <div id="uploadStatus" class="status muted"></div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button class="tab active" data-tab="order" type="button">Transfer Order</button>
+      <button class="tab" data-tab="date" type="button">By Date</button>
+      <button class="tab" data-tab="device" type="button">Device / Type</button>
+    </div>
+    <div id="gallery"><p class="muted">No photos transferred yet.</p></div>
+    <button id="disconnectBtn" class="secondary" type="button" style="margin-top:10px">Unpair this Browser</button>
+  </div>
+</section>
+
+<script>
+const KEY_STORE="fastshare_device_key";
+const pairHash=(location.hash||"").match(/pair=([a-fA-F0-9]+)/);
+let deviceKey=localStorage.getItem(KEY_STORE)||"";
+let activeTab="order";
+let items=[];
+
+function $(id){return document.getElementById(id)}
+function fmtSize(b){if(b<1024)return b+" B";const k=b/1024;if(k<1024)return Math.round(k)+" KB";return (k/1024).toFixed(1)+" MB"}
+function show(el,on){el.classList.toggle("hide",!on)}
+
+async function checkHealth(){
+  try{
+    const r=await fetch("/api/health");
+    if(r.ok){$("conn").textContent="Connected to PC"}
+    else{$("conn").textContent="Offline"}
+  }catch{$("conn").textContent="PC unreachable"}
+}
+
+function renderGallery(){
+  const root=$("gallery");
+  if(!items.length){root.innerHTML='<p class="muted">No photos transferred yet.</p>';return}
+  const list=[...items].reverse();
+  const rowHtml=it=>`<div class="item"><div><div class="item-name">${it.filename}</div><div class="item-meta">${it.device_name} • ${it.kind_label} • ${fmtSize(it.size_bytes)} • ${it.date_day}</div></div></div>`;
+  if(activeTab==="order"){
+    root.innerHTML=list.map(rowHtml).join("");
+    return;
+  }
+  const groups=new Map();
+  for(const it of list){
+    const key=activeTab==="date"?it.date_day:`${it.device_name} • ${it.kind_label==="video"?"Videos":"Photos"}`;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(it);
+  }
+  let html="";
+  for(const [k,arr] of groups.entries()){
+    html+=`<div class="group-title">${k} (${arr.length})</div>`+arr.map(rowHtml).join("");
+  }
+  root.innerHTML=html;
+}
+
+async function refreshMedia(){
+  if(!deviceKey)return;
+  try{
+    const r=await fetch("/api/media",{headers:{"X-FastShare-Key":deviceKey}});
+    if(r.status===401){
+      localStorage.removeItem(KEY_STORE);deviceKey="";
+      show($("appView"),false);show($("pairView"),true);
+      $("pairErr").textContent="This device was disconnected on the PC.";
+      return;
+    }
+    const data=await r.json();
+    items=data.items||[];
+    renderGallery();
+  }catch{}
+}
+
+async function startPair(){
+  $("pairErr").textContent="";
+  const token=pairHash?pairHash[1]:"";
+  if(!token){
+    $("pairErr").textContent="Please scan the QR code shown on your PC screen.";
+    return;
+  }
+  const name=$("devName").value.trim()||"My Phone";
+  try{
+    const r=await fetch("/api/pair/request",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({token,device_name:name})
+    });
+    const d=await r.json();
+    if(!r.ok){$("pairErr").textContent=d.error||"Pairing failed";return}
+    show($("pinBox"),true);
+    $("pinCode").textContent=d.pin;
+    $("pairBtn").disabled=true;
+    pollPair(d.id);
+  }catch{$("pairErr").textContent="Could not reach PC on Home Wi-Fi."}
+}
+
+async function pollPair(id){
+  for(let i=0;i<180;i++){
+    await new Promise(res=>setTimeout(res,1000));
+    try{
+      const r=await fetch("/api/pair/status/"+encodeURIComponent(id));
+      const d=await r.json();
+      if(d.status==="approved"&&d.token){
+        deviceKey=d.token;
+        localStorage.setItem(KEY_STORE,deviceKey);
+        show($("pairView"),false);show($("appView"),true);
+        history.replaceState(null,"","/");
+        refreshMedia();
+        return;
+      }
+      if(d.status==="rejected"||d.status==="expired"){
+        $("pairWait").textContent="Request "+d.status+". Refresh QR and try again.";
+        $("pairBtn").disabled=false;
+        return;
+      }
+    }catch{}
+  }
+}
+
+async function uploadFiles(files){
+  if(!files||!files.length)return;
+  let ok=0,dup=0,fail=0;
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    $("uploadStatus").className="status muted";
+    $("uploadStatus").textContent=`Sending ${i+1}/${files.length}: ${f.name}…`;
+    try{
+      const r=await fetch("/api/media",{
+        method:"POST",
+        headers:{
+          "X-FastShare-Key":deviceKey,
+          "X-Filename":encodeURIComponent(f.name||"photo"),
+          "X-Transfer-Mode":"copy",
+          "Content-Type":f.type||"application/octet-stream"
+        },
+        body:f
+      });
+      const d=await r.json();
+      if(r.ok){if(d.duplicate)dup++;else ok++}
+      else fail++;
+    }catch{fail++}
+  }
+  $("uploadStatus").className=fail?"status bad":"status ok";
+  $("uploadStatus").textContent=`Done: ${ok} saved, ${dup} already synced, ${fail} rejected.`;
+  $("picker").value="";
+  refreshMedia();
+}
+
+$("pairBtn").onclick=startPair;
+$("sendBtn").onclick=()=>$("picker").click();
+$("picker").onchange=e=>uploadFiles(e.target.files);
+$("disconnectBtn").onclick=()=>{localStorage.removeItem(KEY_STORE);deviceKey="";location.reload()};
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");activeTab=b.dataset.tab;renderGallery();
+});
+
+checkHealth();
+if(deviceKey){show($("appView"),true);refreshMedia();}
+else{show($("pairView"),true);}
+</script>
+</body>
+</html>
+"#
+}

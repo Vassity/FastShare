@@ -1,0 +1,50 @@
+namespace fastshare
+
+/// Serves FastShare over Home Wi-Fi in headless mode (useful for CLI/NAS or smoke tests).
+pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, move idx: FastShare.model.IndexData) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.Stdio } {
+    let url = FastShare.config.pairing_url(cfg, qr_token)
+    let _ = std.sys.Stdio.write_out("FastShare v${FastShare.config.APP_VERSION} (Home Wi-Fi only)\n") catch { std.sys.IoError { .. } => () }
+    let _ = std.sys.Stdio.write_out("Storage: ${cfg.storage_dir}\n") catch { std.sys.IoError { .. } => () }
+    let _ = std.sys.Stdio.write_out("Phone pairing URL: ${url}\n") catch { std.sys.IoError { .. } => () }
+    let served = provide { FastShare.server.FastShareHttp(cfg, qr_token, move idx) } {
+        try {
+            http.serve_with(
+                cfg.port,
+                http.ServeOptions { addr: http.ANY_ADDR },
+                |_ms: u64| -> http.TickAction { http.TickAction.Continue }
+            )?
+            true
+        } catch {
+            std.sys.IoError { .. } => false,
+            _ => false,
+        }
+    }
+    if served { 0u8 } else { 1u8 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let cfg = FastShare.config.load_config(args)
+        let _ = FastShare.store.ensure_dirs(cfg.storage_dir) catch { std.sys.IoError { .. } => () }
+        let idx = FastShare.store.load_index(cfg.storage_dir)
+        let qr_token = FastShare.auth.random_hex(12u64)
+
+        if args.contains("--headless") {
+            return run_headless(cfg, qr_token, move idx)
+        }
+
+        // Launch the native Blood desktop window (non-technical user experience).
+        let state = FastShare.ui_app.initial_state(cfg, qr_token, move idx)
+        provide { ui.WindowHost } {
+            ui.app.run(
+                "FastShare — Home Wi-Fi Photo Sync",
+                940.0,
+                700.0,
+                move state,
+                |s, mut v| { FastShare.ui_app.draw(s, mut v) },
+                |mut s, move msg, mut cmds| { FastShare.ui_app.on(mut s, move msg, mut cmds) }
+            )
+        }
+    }
+}

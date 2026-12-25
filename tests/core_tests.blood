@@ -1,0 +1,130 @@
+namespace FastShare.tests
+
+test "media detection accepts safe photos/videos and rejects SVG/scripts" {
+    // JPEG header
+    let jpg: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]
+    let d_jpg = FastShare.media.detect_media(jpg.view_of())
+    assert d_jpg.is_some()
+    let .Some(m_jpg) = d_jpg else { return }
+    assert m_jpg.ext == "jpg"
+    assert m_jpg.mime_type == "image/jpeg"
+
+    // PNG header
+    let png: Vec<u8> = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    let d_png = FastShare.media.detect_media(png.view_of())
+    assert d_png.is_some()
+
+    // HEIC header (ftypheic)
+    let heic: Vec<u8> = [0x00, 0x00, 0x00, 0x18, 102, 116, 121, 112, 104, 101, 105, 99]
+    let d_heic = FastShare.media.detect_media(heic.view_of())
+    assert d_heic.is_some()
+    let .Some(m_heic) = d_heic else { return }
+    assert m_heic.ext == "heic"
+
+    // MOV header (ftypqt  )
+    let mov: Vec<u8> = [0x00, 0x00, 0x00, 0x14, 102, 116, 121, 112, 113, 116, 32, 32]
+    let d_mov = FastShare.media.detect_media(mov.view_of())
+    assert d_mov.is_some()
+    let .Some(m_mov) = d_mov else { return }
+    assert m_mov.ext == "mov"
+    assert m_mov.kind == FastShare.model.MediaKind.Video
+
+    // SVG / XML XSS payload MUST be rejected
+    let svg = std.bytes.of_str("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")
+    assert FastShare.media.detect_media(svg.view_of()).is_none()
+
+    // Shell script renamed to photo.jpg MUST be rejected
+    let sh = std.bytes.of_str("#!/bin/sh\necho pwned\n")
+    assert FastShare.media.detect_media(sh.view_of()).is_none()
+}
+
+test "sanitize_filename blocks path traversal and enforces verified extension" {
+    assert FastShare.media.sanitize_filename("../../etc/passwd.jpg", "jpg") == "passwd.jpg"
+    assert FastShare.media.sanitize_filename("C:\\Users\\bad\\..\\IMG_1234.HEIC", "heic") == "IMG_1234.heic"
+    assert FastShare.media.sanitize_filename("..", "png") == "photo.png"
+    assert FastShare.media.sanitize_filename("evil.sh", "jpg") == "evil.jpg"
+}
+
+test "unique_filename resolves burst shot collisions" {
+    let existing: Vec<str> = ["IMG_001.heic", "IMG_001 (2).heic"]
+    assert FastShare.media.unique_filename("IMG_001.heic", existing) == "IMG_001 (3).heic"
+    assert FastShare.media.unique_filename("IMG_002.heic", existing) == "IMG_002.heic"
+}
+
+test "store views organize non-destructively in all 3 tabs" {
+    let idx = FastShare.model.empty_index()
+    idx.items.push(FastShare.model.MediaItem {
+        id: "1", order_seq: 1, filename: "a.jpg", mime_type: "image/jpeg", ext: "jpg",
+        kind_label: "image", size_bytes: 100, sha256: "h1", device_id: "d1",
+        device_name: "iPhone", date_day: "2026-12-24", created_at_ms: 1000, transfer_mode: "copy",
+    })
+    idx.items.push(FastShare.model.MediaItem {
+        id: "2", order_seq: 2, filename: "b.mov", mime_type: "video/quicktime", ext: "mov",
+        kind_label: "video", size_bytes: 200, sha256: "h2", device_id: "d1",
+        device_name: "iPhone", date_day: "2026-12-25", created_at_ms: 2000, transfer_mode: "move",
+    })
+    idx.items.push(FastShare.model.MediaItem {
+        id: "3", order_seq: 3, filename: "c.png", mime_type: "image/png", ext: "png",
+        kind_label: "image", size_bytes: 300, sha256: "h3", device_id: "d2",
+        device_name: "Android", date_day: "2026-12-25", created_at_ms: 3000, transfer_mode: "copy",
+    })
+
+    // Tab 1: newest arrival first
+    let t1 = FastShare.store.view_transfer_order(idx)
+    assert t1.len() == 3
+    assert t1[0].id == "3"
+    assert t1[2].id == "1"
+
+    // Tab 2: grouped by date
+    let t2 = FastShare.store.view_by_date(idx)
+    assert t2.len() == 2
+    assert t2[0].label == "2026-12-25"
+    assert t2[0].items.len() == 2
+    assert t2[1].label == "2026-12-24"
+
+    // Tab 3: grouped by device + type
+    let t3 = FastShare.store.view_by_device_type(idx)
+    assert t3.len() == 3
+    assert t3[0].label == "Android • Photos"
+    assert t3[1].label == "iPhone • Videos"
+    assert t3[2].label == "iPhone • Photos"
+
+    // Dedupe lookup
+    assert FastShare.store.find_by_sha256(idx, "h2").is_some()
+    assert FastShare.store.find_by_sha256(idx, "missing").is_none()
+}
+
+test "auth pairing requires token, approves once, and revokes immediately" {
+    assert FastShare.auth.ct_eq("secret", "secret")
+    assert !FastShare.auth.ct_eq("secret", "secreX")
+    assert !FastShare.auth.ct_eq("secret", "secret2")
+
+    // Wrong QR token rejected
+    assert FastShare.auth.create_pair_request("good", "bad", "iPhone", "r1", "123456", 1000).is_none()
+
+    // Valid QR token creates pending request
+    let req_opt = FastShare.auth.create_pair_request("good", "good", "  My iPhone  ", "r1", "123456", 1000)
+    assert req_opt.is_some()
+    let .Some(req) = req_opt else { return }
+    assert req.device_name == "My iPhone"
+
+    // Expired request cannot be approved
+    assert FastShare.auth.approve_request(mut req, "d1", "tok1", 1000 + FastShare.auth.PAIR_TTL_MS + 1).is_none()
+
+    // Valid approval creates active device
+    let dev_opt = FastShare.auth.approve_request(mut req, "d1", "tok1", 2000)
+    assert dev_opt.is_some()
+    let .Some(dev) = dev_opt else { return }
+    let devices: Vec<FastShare.model.Device> = [dev]
+    assert FastShare.auth.authenticate_device(devices, "tok1").is_some()
+    assert FastShare.auth.authenticate_device(devices, "wrong").is_none()
+
+    // Revoking immediately blocks device
+    assert FastShare.auth.revoke_device(mut devices, "d1")
+    assert FastShare.auth.authenticate_device(devices, "tok1").is_none()
+}
+
+test "day_from_ms formats UTC calendar dates" {
+    assert FastShare.store.day_from_ms(0u64) == "1970-01-01"
+    assert FastShare.store.day_from_ms(1798156800000u64) == "2026-12-25"
+}

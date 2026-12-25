@@ -1,0 +1,240 @@
+namespace FastShare.ui_app
+
+@derive(Copy, Eq)
+pub enum Msg {
+    Refresh,
+    SelectTabOrder,
+    SelectTabDate,
+    SelectTabDevice,
+    ToggleDevices,
+    ToggleConnect,
+    OpenFolder,
+    RotateToken,
+    ApprovePair(u64),
+    RejectPair(u64),
+    RevokeDevice(u64),
+}
+
+pub struct UiState {
+    pub cfg: FastShare.config.AppConfig,
+    pub active_tab: FastShare.model.ViewTab,
+    pub show_devices: bool,
+    pub show_connect: bool,
+    pub qr_token: str,
+    pub index: FastShare.model.IndexData,
+    pub pending: Vec<FastShare.model.PairRequest>,
+    pub status_line: str,
+}
+
+pub fn initial_state(
+    cfg: FastShare.config.AppConfig,
+    qr_token: str,
+    move idx: FastShare.model.IndexData,
+) -> UiState {
+    UiState {
+        cfg: cfg.clone(),
+        active_tab: .TransferOrder,
+        show_devices: false,
+        show_connect: true,
+        qr_token: qr_token.clone(),
+        index: move idx,
+        pending: Vec.new<FastShare.model.PairRequest>(),
+        status_line: "Home Wi-Fi only (v1) — waiting for phone connection",
+    }
+}
+
+fn sync_from_store(mut s: UiState) needs { std.sys.Fs } {
+    s.index = FastShare.store.load_index(s.cfg.storage_dir)
+    s.status_line = "Synced ${s.index.items.len()} item(s) • Home Wi-Fi only (v1)"
+}
+
+fn c_bg() -> ui.Color { ui.Color { r: 0.055, g: 0.067, b: 0.090, a: 1.0 } }
+fn c_card() -> ui.Color { ui.Color { r: 0.086, g: 0.106, b: 0.141, a: 1.0 } }
+fn c_surface() -> ui.Color { ui.Color { r: 0.129, g: 0.157, b: 0.208, a: 1.0 } }
+fn c_border() -> ui.Color { ui.Color { r: 0.196, g: 0.231, b: 0.294, a: 1.0 } }
+fn c_accent() -> ui.Color { ui.Color { r: 0.184, g: 0.506, b: 0.969, a: 1.0 } }
+fn c_accent_hi() -> ui.Color { ui.Color { r: 0.278, g: 0.580, b: 1.000, a: 1.0 } }
+fn c_green() -> ui.Color { ui.Color { r: 0.180, g: 0.627, b: 0.263, a: 1.0 } }
+fn c_amber() -> ui.Color { ui.Color { r: 0.824, g: 0.600, b: 0.133, a: 1.0 } }
+fn c_red() -> ui.Color { ui.Color { r: 0.863, g: 0.208, b: 0.208, a: 1.0 } }
+fn c_white() -> ui.Color { ui.Color { r: 0.957, g: 0.969, b: 0.984, a: 1.0 } }
+fn c_muted() -> ui.Color { ui.Color { r: 0.600, g: 0.647, b: 0.725, a: 1.0 } }
+
+fn draw_item_row(mut v: ui.View<Msg>, key: str, it: FastShare.model.MediaItem, row_st: ui.StyleId, name_st: ui.StyleId, meta_st: ui.StyleId) {
+    v.row(key, ui.Box { w: .Fill, align: .Center, gap: 10.0, style: row_st }) { mut v =>
+        v.col("${key}_info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            v.text("${key}_name", it.filename, name_st)
+            let sz = FastShare.media.format_bytes(it.size_bytes)
+            let mode_lbl = if it.transfer_mode == "move" { "Move" } else { "Copy" }
+            v.text("${key}_meta", "${it.device_name} • ${it.kind_label} • ${sz} • ${it.date_day} • ${mode_lbl}", meta_st)
+        }
+    }
+}
+
+pub fn draw(s: UiState, mut v: ui.View<Msg>) {
+    let root_st = v.style(ui.Style { bg: .Some(c_bg()), pad: ui.Insets.all(20.0) })
+    let card_st = v.style(ui.Style { bg: .Some(c_card()), border: .Some(c_border()), border_w: 1.0, radius: 14.0, pad: ui.Insets.all(14.0) })
+    let row_st = v.style(ui.Style { bg: .Some(c_surface()), border: .Some(c_border()), border_w: 1.0, radius: 10.0, pad: ui.Insets.xy(12.0, 9.0) })
+    let title_st = v.style(ui.Style { color: .Some(c_white()), font: ui.Font { scale: 1.4, face: ui.FACE_BOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let h2_st = v.style(ui.Style { color: .Some(c_white()), font: ui.Font { scale: 1.0, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let body_st = v.style(ui.Style { color: .Some(c_white()), font: ui.Font { scale: 0.9, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let muted_st = v.style(ui.Style { color: .Some(c_muted()), font: ui.Font { scale: 0.82, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let mono_st = v.style(ui.Style { color: .Some(c_accent_hi()), font: ui.Font { scale: 0.85, face: ui.FACE_MONO, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let badge_st = v.style(ui.Style { bg: .Some(c_amber()), corners: .Capsule, color: .Some(c_bg()), pad: ui.Insets.xy(9.0, 3.0), font: ui.Font { scale: 0.72, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_st = v.style(ui.Style { bg: .Some(c_surface()), hover_bg: .Some(c_border()), border: .Some(c_border()), border_w: 1.0, corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_pri_st = v.style(ui.Style { bg: .Some(c_accent()), hover_bg: .Some(c_accent_hi()), corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(13.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_ok_st = v.style(ui.Style { bg: .Some(c_green()), corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_bad_st = v.style(ui.Style { bg: .Some(c_red()), corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let group_st = v.style(ui.Style { color: .Some(c_accent_hi()), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root_st }) { mut v =>
+        // Header
+        v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+            v.col("brand", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.row("brand_r", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    v.text("logo", "FASTSHARE", title_st)
+                    v.text("wifi_badge", "HOME WI-FI ONLY (v1)", badge_st)
+                }
+                v.text("sub", s.status_line, muted_st)
+            }
+            v.button_styled("b_conn", if s.show_connect { "Hide Connect" } else { "Connect Phone" }, btn_pri_st, .ToggleConnect)
+            v.button_styled("b_dev", "Devices", btn_st, .ToggleDevices)
+            v.button_styled("b_open", "Open Folder", btn_st, .OpenFolder)
+            v.button_styled("b_ref", "Refresh", btn_st, .Refresh)
+        }
+
+        // Pending Approval Banner(s)
+        for i in 0..s.pending.len() {
+            let p = s.pending[i]
+            v.row("pend_${i}", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card_st }) { mut v =>
+                v.col("pend_txt_${i}", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    v.text("pt_${i}", "Approval needed: ${p.device_name} wants to connect", h2_st)
+                    v.text("pp_${i}", "Confirm PIN on your phone matches: ${p.pin}", mono_st)
+                }
+                v.button_styled("pa_${i}", "Approve", btn_ok_st, .ApprovePair(i))
+                v.button_styled("pr_${i}", "Deny", btn_bad_st, .RejectPair(i))
+            }
+        }
+
+        // Connect Phone Card
+        if s.show_connect {
+            v.col("conn_card", ui.Box { w: .Fill, gap: 6.0, style: card_st }) { mut v =>
+                v.row("cc_top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                    v.text("cc_t", "Connect your iPhone or Android on Home Wi-Fi", h2_st)
+                    v.button_styled("cc_rot", "New Pairing Code", btn_st, .RotateToken)
+                }
+                let url = FastShare.config.pairing_url(s.cfg, s.qr_token)
+                v.text("cc_url", url, mono_st)
+                v.text("cc_help", "Open this link on your phone (same Wi-Fi). Zero extra permissions — browser mode uses Copy & Keep Both; iOS Shortcut adds auto-sync & Move & Free Up Space.", muted_st)
+            }
+        }
+
+        // Connected Devices Panel
+        if s.show_devices {
+            v.col("dev_card", ui.Box { w: .Fill, gap: 8.0, style: card_st }) { mut v =>
+                v.text("dc_t", "Connected Devices", h2_st)
+                let any_active = false
+                for i in 0..s.index.devices.len() {
+                    let d = s.index.devices[i]
+                    if !d.revoked {
+                        any_active = true
+                        v.row("dv_${i}", ui.Box { w: .Fill, align: .Center, gap: 8.0, style: row_st }) { mut v =>
+                            v.text("dvn_${i}", d.name, body_st)
+                            v.button_styled("dvr_${i}", "Disconnect", btn_bad_st, .RevokeDevice(i))
+                        }
+                    }
+                }
+                if !any_active {
+                    v.text("dv_none", "No phones connected yet.", muted_st)
+                }
+            }
+        }
+
+        // 3 Non-Destructive Display Tabs (nothing changes inside the phone)
+        v.row("tabs", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+            let t1_st = if s.active_tab == .TransferOrder { btn_pri_st } else { btn_st }
+            let t2_st = if s.active_tab == .ByDate { btn_pri_st } else { btn_st }
+            let t3_st = if s.active_tab == .ByDeviceType { btn_pri_st } else { btn_st }
+            v.button_styled("tab_order", "1. Transfer Order", t1_st, .SelectTabOrder)
+            v.button_styled("tab_date", "2. By Date", t2_st, .SelectTabDate)
+            v.button_styled("tab_dev", "3. By Device / Type", t3_st, .SelectTabDevice)
+            v.text("count_lbl", "${s.index.items.len()} items", muted_st)
+        }
+
+        // Gallery Area
+        v.scroll("gallery_scroll", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: card_st }) { mut v =>
+            if s.index.items.is_empty() {
+                v.text("empty_msg", "No photos saved yet. Open the pairing link on your phone to send your first photo over Home Wi-Fi.", muted_st)
+            } else if s.active_tab == .TransferOrder {
+                let items = FastShare.store.view_transfer_order(s.index)
+                for i in 0..items.len() {
+                    draw_item_row(mut v, "ord_${i}", items[i], row_st, body_st, muted_st)
+                }
+            } else if s.active_tab == .ByDate {
+                let groups = FastShare.store.view_by_date(s.index)
+                for g in 0..groups.len() {
+                    v.text("dg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
+                    for i in 0..groups[g].items.len() {
+                        draw_item_row(mut v, "dt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st)
+                    }
+                }
+            } else {
+                let groups = FastShare.store.view_by_device_type(s.index)
+                for g in 0..groups.len() {
+                    v.text("dvg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
+                    for i in 0..groups[g].items.len() {
+                        draw_item_row(mut v, "dvt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st)
+                    }
+                }
+            }
+        }
+
+        v.text("foot", "Saving untouched originals to: ${s.cfg.storage_dir}  •  Phone library structure is never modified.", muted_st)
+    }
+}
+
+pub fn on(mut s: UiState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    match move msg {
+        .Refresh => sync_from_store(mut s),
+        .SelectTabOrder => { s.active_tab = .TransferOrder; sync_from_store(mut s) },
+        .SelectTabDate => { s.active_tab = .ByDate; sync_from_store(mut s) },
+        .SelectTabDevice => { s.active_tab = .ByDeviceType; sync_from_store(mut s) },
+        .ToggleDevices => { s.show_devices = !s.show_devices; sync_from_store(mut s) },
+        .ToggleConnect => s.show_connect = !s.show_connect,
+        .OpenFolder => {
+            let _ = FastShare.store.ensure_dirs(s.cfg.storage_dir) catch { std.sys.IoError { .. } => () }
+            FastShare.config.open_folder(s.cfg.storage_dir)
+        },
+        .RotateToken => {
+            s.qr_token = FastShare.auth.random_hex(12u64)
+            s.status_line = "Generated new pairing code."
+        },
+        .ApprovePair(idx) => {
+            if idx < s.pending.len() {
+                let dev_id = FastShare.auth.random_hex(6u64)
+                let sess_tok = FastShare.auth.random_hex(24u64)
+                let now_ms = std.sys.Clock.now()
+                if FastShare.auth.approve_request(mut s.pending[idx], dev_id, sess_tok, now_ms) is .Some(dev) {
+                    s.status_line = "Approved ${dev.name}!"
+                    s.index.devices.push(move dev)
+                    let _ = FastShare.store.save_index(s.cfg.storage_dir, s.index) catch { std.sys.IoError { .. } => () }
+                }
+            }
+        },
+        .RejectPair(idx) => {
+            if idx < s.pending.len() {
+                s.pending[idx].rejected = true
+                s.status_line = "Denied pairing request."
+            }
+        },
+        .RevokeDevice(idx) => {
+            if idx < s.index.devices.len() {
+                let dev_id = s.index.devices[idx].id.clone()
+                if FastShare.auth.revoke_device(mut s.index.devices, dev_id) {
+                    s.status_line = "Disconnected device."
+                    let _ = FastShare.store.save_index(s.cfg.storage_dir, s.index) catch { std.sys.IoError { .. } => () }
+                }
+            }
+        },
+    }
+}

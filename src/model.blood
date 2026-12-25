@@ -1,0 +1,111 @@
+namespace FastShare.model
+
+/// Media kind accepted by FastShare (strictly photo/video gallery files only).
+@derive(Copy, Eq, Show)
+pub enum MediaKind {
+    Image,
+    Video,
+}
+
+/// The three non-destructive display tabs inside the FastShare PC desktop app.
+/// Files inside the phone are never reorganized.
+@derive(Copy, Eq, Show)
+pub enum ViewTab {
+    TransferOrder,
+    ByDate,
+    ByDeviceType,
+}
+
+/// Transfer mode chosen by the user for phone-to-PC transfers.
+@derive(Copy, Eq, Show)
+pub enum TransferMode {
+    /// Save a full-quality copy on the PC and leave the phone untouched (safe default).
+    CopyKeepBoth,
+    /// Save a SHA-256 verified copy on the PC first, then allow the iOS Shortcut to delete on phone.
+    MoveFreeSpace,
+}
+
+/// Persisted metadata for one synced photo or video.
+@derive(std.Json)
+pub struct MediaItem {
+    pub id: str,
+    pub order_seq: u64,
+    pub filename: str,
+    pub mime_type: str,
+    pub ext: str,
+    pub kind_label: str,
+    pub size_bytes: u64,
+    pub sha256: str,
+    pub device_id: str,
+    pub device_name: str,
+    pub date_day: str,
+    pub created_at_ms: u64,
+    pub transfer_mode: str,
+}
+
+/// Persisted record for a paired phone/device.
+@derive(std.Json)
+pub struct Device {
+    pub id: str,
+    pub name: str,
+    pub token_hash: str,
+    pub created_at_ms: u64,
+    pub last_seen_ms: u64,
+    pub revoked: bool,
+}
+
+/// Pending pairing request waiting for explicit PC approval.
+pub struct PairRequest {
+    pub id: str,
+    pub device_name: str,
+    pub pin: str,
+    pub created_at_ms: u64,
+    pub expires_at_ms: u64,
+    pub approved: bool,
+    pub rejected: bool,
+    pub issued_token: str,
+}
+
+/// Full persisted index stored at `.fastshare/index.json`.
+@derive(std.Json)
+pub struct IndexData {
+    pub next_seq: u64,
+    pub items: Vec<MediaItem>,
+    pub devices: Vec<Device>,
+}
+
+/// Summary group used by the By Date and By Device / Type desktop views.
+pub struct MediaGroup {
+    pub label: str,
+    pub items: Vec<MediaItem>,
+}
+
+pub fn empty_index() -> IndexData {
+    IndexData {
+        next_seq: 1u64,
+        items: Vec.new<MediaItem>(),
+        devices: Vec.new<Device>(),
+    }
+}
+
+pub fn mode_label(mode: TransferMode) -> str {
+    match mode {
+        .CopyKeepBoth => "copy",
+        .MoveFreeSpace => "move",
+    }
+}
+
+pub fn kind_str(kind: MediaKind) -> str {
+    match kind {
+        .Image => "image",
+        .Video => "video",
+    }
+}
+
+pub fn tab_title(tab: ViewTab) -> str {
+    match tab {
+        .TransferOrder => "Transfer Order",
+        .ByDate => "By Date",
+        .ByDeviceType => "By Device / Type",
+    }
+}

@@ -1,0 +1,144 @@
+namespace FastShare.auth
+
+pub const PAIR_TTL_MS: u64 = 5u64 * 60u64 * 1000u64 // 5 minutes
+
+/// Constant-time string comparison (avoids timing side-channels on tokens & PINs).
+pub fn ct_eq(a: str, b: str) -> bool {
+    let diff: u8 = if a.len() == b.len() { 0u8 } else { 1u8 }
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n {
+        diff = diff | (a.byte(i) ^ b.byte(i))
+    }
+    diff == 0u8
+}
+
+/// Converts raw bytes to lowercase hex.
+pub fn bytes_to_hex(raw: [u8]) -> str {
+    let table: str = "0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(raw.len * 2u64)
+    for i in 0..raw.len {
+        let b = raw[i]
+        out.push_byte(table.byte((b >> 4u8).to_u64()))
+        out.push_byte(table.byte((b & 0x0fu8).to_u64()))
+    }
+    out.to_str() catch { std.Malformed { .. } => "" }
+}
+
+/// Generates a random lowercase hex token with `n_bytes` of entropy.
+pub fn random_hex(n_bytes: u64) -> str needs { std.sys.Random } {
+    let raw = std.sys.Random.bytes(n_bytes) catch {
+        std.os.Errno { .. } => return "0000000000000000",
+    }
+    bytes_to_hex(raw.view_of())
+}
+
+/// Generates a random 6-digit pairing PIN (000000..999999).
+pub fn random_pin() -> str needs { std.sys.Random } {
+    let raw = std.sys.Random.bytes(4u64) catch {
+        std.os.Errno { .. } => return "482910",
+    }
+    let val: u64 = raw[0].to_u64() |
+                   (raw[1].to_u64() << 8u64) |
+                   (raw[2].to_u64() << 16u64) |
+                   (raw[3].to_u64() << 24u64)
+    let code = val % 1000000u64
+    let s = "${code}"
+    let out = std.bytes.Bytes.with_capacity(6u64)
+    for _ in s.len()..6u64 {
+        out.push_byte(48) // '0'
+    }
+    out.push_str(s)
+    out.to_str() catch { std.Malformed { .. } => "482910" }
+}
+
+/// Sanitizes a phone/device display name sent during pairing.
+pub fn sanitize_device_name(raw: str) -> str {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() {
+        return "My Phone"
+    }
+    let out = std.bytes.Bytes.with_capacity(48u64)
+    for i in 0..trimmed.len() {
+        let b = trimmed.byte(i)
+        if b >= 32 && b < 127 && b != 60 && b != 62 && b != 34 {
+            out.push_byte(b)
+        }
+        if out.len() >= 36u64 {
+            break
+        }
+    }
+    let res = (out.to_str() catch { std.Malformed { .. } => "My Phone" }).trim()
+    if res.is_empty() { "My Phone" } else { res }
+}
+
+/// Creates a new pending pairing request if the ephemeral QR token matches.
+pub fn create_pair_request(
+    expected_qr_token: str,
+    supplied_qr_token: str,
+    device_name: str,
+    req_id: str,
+    pin: str,
+    now_ms: u64,
+) -> Option<FastShare.model.PairRequest> {
+    if !ct_eq(expected_qr_token, supplied_qr_token) {
+        return .None
+    }
+    .Some(FastShare.model.PairRequest {
+        id: req_id.clone(),
+        device_name: sanitize_device_name(device_name),
+        pin: pin.clone(),
+        created_at_ms: now_ms,
+        expires_at_ms: now_ms + PAIR_TTL_MS,
+        approved: false,
+        rejected: false,
+        issued_token: "",
+    })
+}
+
+/// Approves a pending, non-expired pairing request and returns the new persisted Device record.
+pub fn approve_request(
+    mut req: FastShare.model.PairRequest,
+    device_id: str,
+    session_token: str,
+    now_ms: u64,
+) -> Option<FastShare.model.Device> {
+    if req.rejected || req.approved || now_ms > req.expires_at_ms {
+        return .None
+    }
+    req.approved = true
+    req.issued_token = session_token.clone()
+    let hash = FastShare.media.sha256_str(session_token)
+    .Some(FastShare.model.Device {
+        id: device_id.clone(),
+        name: req.device_name.clone(),
+        token_hash: hash,
+        created_at_ms: now_ms,
+        last_seen_ms: now_ms,
+        revoked: false,
+    })
+}
+
+/// Verifies a supplied session token against non-revoked paired devices.
+pub fn authenticate_device(devices: Vec<FastShare.model.Device>, token: str) -> Option<FastShare.model.Device> {
+    if token.is_empty() {
+        return .None
+    }
+    let supplied_hash = FastShare.media.sha256_str(token)
+    for i in 0..devices.len() {
+        if !devices[i].revoked && ct_eq(devices[i].token_hash, supplied_hash) {
+            return .Some(devices[i].clone())
+        }
+    }
+    .None
+}
+
+/// Marks a paired device as revoked so all future requests return 401 immediately.
+pub fn revoke_device(mut devices: Vec<FastShare.model.Device>, device_id: str) -> bool {
+    for i in 0..devices.len() {
+        if devices[i].id == device_id {
+            devices[i].revoked = true
+            return true
+        }
+    }
+    false
+}

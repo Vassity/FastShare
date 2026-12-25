@@ -1,0 +1,118 @@
+namespace FastShare.config
+
+pub const APP_NAME: str = "FastShare"
+pub const APP_VERSION: str = "0.1.0"
+pub const DEFAULT_PORT: u16 = 3847u16
+pub const MAX_UPLOAD_BYTES: u64 = 256u64 * 1024u64 * 1024u64 // 256 MB per request in v1
+
+pub struct AppConfig {
+    pub storage_dir: str,
+    pub port: u16,
+    pub lan_ip: str,
+    pub max_upload_bytes: u64,
+}
+
+/// Returns the user's default Pictures/FastShare directory.
+pub fn default_storage_dir() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("HOME") {
+        .Some(home) => {
+            if !home.is_empty() {
+                return std.path.join(std.path.join(home, "Pictures"), "FastShare")
+            }
+        },
+        .None => {},
+    }
+    match std.sys.Env.var("USERPROFILE") {
+        .Some(home) => {
+            if !home.is_empty() {
+                return std.path.join(std.path.join(home, "Pictures"), "FastShare")
+            }
+        },
+        .None => {},
+    }
+    "FastSharePhotos"
+}
+
+/// Runs a short shell command silently (best effort).
+pub fn run_shell(script: str) needs { std.sys.Process } {
+    let args: Vec<str> = ["-c", script.clone()]
+    let _ = try {
+        std.sys.Process.run_status(std.sys.Command {
+            program: "sh",
+            args: move args,
+            cwd: "",
+            env: .None,
+            stdout: .Null,
+            stderr: .Null,
+            timeout_ns: 0,
+            raw_win_args: .None,
+        })?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// Opens the FastShare folder in the user's native file manager (Linux/macOS/Windows).
+pub fn open_folder(path: str) needs { std.sys.Process } {
+    let cmd = "(xdg-open \"${path}\" || open \"${path}\" || explorer.exe \"${path}\") >/dev/null 2>&1 &"
+    run_shell(cmd)
+}
+
+/// Best-effort detection of the primary Home Wi-Fi / LAN IPv4 address.
+pub fn detect_lan_ip() -> str needs { std.sys.Fs, std.sys.Process } {
+    let tmp_ip = "/tmp/fastshare_lan_ip.txt"
+    let cmd = "ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($$i==\"src\"){print $$(i+1); exit}}' > ${tmp_ip}"
+    run_shell(cmd)
+    let ip = (std.sys.Fs.read_text(tmp_ip) catch {
+        std.sys.IoError { .. } => "",
+        std.Malformed { .. } => "",
+    }).trim()
+    let _ = std.sys.Fs.remove(tmp_ip) catch { std.sys.IoError { .. } => () }
+    if !ip.is_empty() && !ip.starts_with("127.") && ip.contains(".") {
+        return ip
+    }
+    run_shell("hostname -I > ${tmp_ip} 2>/dev/null")
+    let line = (std.sys.Fs.read_text(tmp_ip) catch {
+        std.sys.IoError { .. } => "",
+        std.Malformed { .. } => "",
+    }).trim()
+    let _ = std.sys.Fs.remove(tmp_ip) catch { std.sys.IoError { .. } => () }
+    let parts = line.split(" ")
+    for i in 0..parts.len() {
+        let p = parts[i].trim()
+        if !p.is_empty() && !p.starts_with("127.") && p.contains(".") {
+            return p
+        }
+    }
+    "127.0.0.1"
+}
+
+/// Parses optional `--port` and `--dir` CLI arguments.
+pub fn load_config(args: Vec<str>) -> AppConfig needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let storage = default_storage_dir()
+    let port = DEFAULT_PORT
+    for i in 0..args.len() {
+        if args[i] == "--dir" && i + 1 < args.len() {
+            storage = args[i + 1].clone()
+        } else if args[i] == "--port" && i + 1 < args.len() {
+            let parsed = std.num.parse_u64(args[i + 1]) catch {
+                std.Malformed { .. } => DEFAULT_PORT.to_u64(),
+                std.Overflow { .. } => DEFAULT_PORT.to_u64(),
+            }
+            if parsed > 0u64 && parsed <= 65535u64 {
+                port = parsed.to_u16()
+            }
+        }
+    }
+    AppConfig {
+        storage_dir: storage,
+        port: port,
+        lan_ip: detect_lan_ip(),
+        max_upload_bytes: MAX_UPLOAD_BYTES,
+    }
+}
+
+pub fn pairing_url(cfg: AppConfig, pair_token: str) -> str {
+    "http://${cfg.lan_ip}:${cfg.port}/#pair=${pair_token}"
+}
