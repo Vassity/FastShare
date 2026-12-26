@@ -412,23 +412,34 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(200u16, "{\"ok\":true,\"storage_dir\":${FastShare.json_util.q(target_dir)},\"items_count\":${count}}")
             }
 
-            // POST /api/host/media/{id}/delete — PC-only delete (removes index entry + disk file + thumb)
+            // POST /api/host/media/{id}/delete — PC-only safe Move to Trash (never permanently deletes)
             if route == 12u32 {
                 let media_id = req.param(0u64) ?? ""
-                let removed = std.sync.Shared.with_mutex<SharedState, Option<FastShare.model.MediaItem>>(store, |mut st: SharedState| -> Option<FastShare.model.MediaItem> {
-                    if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(item) {
-                        let full = std.path.join(st.storage_dir, item.filename)
-                        let th = std.path.join(FastShare.store.thumbs_dir(st.storage_dir), "${item.id}.jpg")
-                        let _ = std.sys.Fs.remove(full) catch { std.sys.IoError { .. } => () }
-                        let _ = std.sys.Fs.remove(th) catch { std.sys.IoError { .. } => () }
-                        let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
-                        st.last_event = "Deleted ${item.filename}"
-                        return .Some(item)
+                let target_info = std.sync.Shared.with_mutex<SharedState, Option<(str, str, str)>>(store, |mut st: SharedState| -> Option<(str, str, str)> {
+                    if FastShare.store.find_by_id(st.index, media_id) is .Some(it) {
+                        let full = std.path.join(st.storage_dir, it.filename)
+                        let th = std.path.join(FastShare.store.thumbs_dir(st.storage_dir), "${it.id}.jpg")
+                        return .Some((full, th, it.filename))
                     }
                     .None
                 })
-                if removed.is_some() { return json_res(200u16, "{\"ok\":true}") }
-                return json_res(404u16, "{\"error\":\"not_found\"}")
+                let .Some((full_path, thumb_path, fname)) = target_info else {
+                    return json_res(404u16, "{\"error\":\"not_found\"}")
+                }
+                let existed = std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => false }
+                if existed && !FastShare.config.move_to_trash(full_path) {
+                    return json_res(500u16, "{\"error\":\"trash_failed\"}")
+                }
+                let _ = std.sys.Fs.remove(thumb_path) catch { std.sys.IoError { .. } => () }
+                let _ = std.sync.Shared.with_mutex<SharedState, bool>(store, |mut st: SharedState| -> bool {
+                    if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(_) {
+                        let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
+                        st.last_event = "Moved to Trash: ${fname}"
+                        return true
+                    }
+                    false
+                })
+                return json_res(200u16, "{\"ok\":true,\"trashed\":true}")
             }
         }
 

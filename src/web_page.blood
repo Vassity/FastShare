@@ -247,6 +247,7 @@ a{color:inherit;text-decoration:none}
         <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
         <button id="topSelectBtn" class="btn ghost hide" type="button">Select</button>
         <button id="topDelSelBtn" class="btn hide" type="button" title="Hides from FastShare only — files stay safe on your PC">Remove from App (0)</button>
+        <button id="topTrashSelBtn" class="btn danger hide" type="button" title="Moves selected files to your computer's Trash / Recycle Bin">Move to Trash (0)</button>
         <button id="topSendBtn" class="btn primary hide" type="button">+ Send</button>
         <button id="topPhonesBtn" class="btn ghost hide" type="button">Phones</button>
       </div>
@@ -359,7 +360,7 @@ a{color:inherit;text-decoration:none}
     </div>
     <div class="actions">
       <button id="lbRemove" class="btn" type="button" title="Hides from FastShare only — keeps the file safe on your PC and phone">Remove from App</button>
-      <button id="lbDelete" class="btn danger hide" type="button" title="Permanently deletes this file from your PC folder">Delete from Folder</button>
+      <button id="lbDelete" class="btn danger hide" type="button" title="Moves this file to your computer's Trash / Recycle Bin (recoverable)">Move to Trash</button>
       <a id="lbDownload" class="btn" download>Download</a>
       <button id="lbClose" class="btn" type="button">Close</button>
     </div>
@@ -394,7 +395,7 @@ a{color:inherit;text-decoration:none}
   <button id="ctxOpen" class="ctx-item" type="button">Open</button>
   <a id="ctxDownload" class="ctx-item" download>Download</a>
   <button id="ctxRemove" class="ctx-item" type="button">Remove from App (keep file)</button>
-  <button id="ctxDelete" class="ctx-item danger" type="button">Delete from Folder</button>
+  <button id="ctxDelete" class="ctx-item danger" type="button">Move to Trash</button>
 </div>
 
 <div id="toast" class="toast hide"></div>
@@ -504,7 +505,7 @@ function setScreen(next){
   show($("topSendBtn"),g);
   show($("topPhonesBtn"),g&&isPC);
   show($("topSelectBtn"),g&&isPC);
-  if(!g||!isPC){selectMode=false;selectedIds={};show($("topDelSelBtn"),false);}
+  if(!g||!isPC){selectMode=false;selectedIds={};show($("topDelSelBtn"),false);show($("topTrashSelBtn"),false);}
   updateSelectButtons();
   if(g&&!isPC)maybeShowInstallTip();
   else show($("installTip"),false);
@@ -575,11 +576,13 @@ function renderPCState(){
 
 function selectedCount(){return Object.keys(selectedIds).length;}
 function updateSelectButtons(){
-  if(!isPC||screen!=="gallery"){show($("topSelectBtn"),false);show($("topDelSelBtn"),false);return;}
+  if(!isPC||screen!=="gallery"){show($("topSelectBtn"),false);show($("topDelSelBtn"),false);show($("topTrashSelBtn"),false);return;}
   $("topSelectBtn").textContent=selectMode?"Done":"Select";
   var n=selectedCount();
   $("topDelSelBtn").textContent="Remove from App ("+n+")";
+  $("topTrashSelBtn").textContent="Move to Trash ("+n+")";
   show($("topDelSelBtn"),selectMode&&n>0);
+  show($("topTrashSelBtn"),selectMode&&n>0);
 }
 function toggleSelectMode(){
   selectMode=!selectMode;
@@ -631,7 +634,7 @@ async function deleteIds(ids){
       if(r.ok){ok++;delete selectedIds[ids[i]];}
     }catch(e){}
   }
-  if(ok)toast("Deleted "+ok+" file"+(ok===1?"":"s")+" from folder");
+  if(ok)toast("Moved "+ok+" file"+(ok===1?"":"s")+" to Trash");
   await pollHost();
   updateSelectButtons();
   lastGallerySig="";renderGallery();
@@ -720,7 +723,7 @@ function openLightbox(idx){
   $("lbDownload").href=fileUrl(it.id,true);
   $("lbDownload").setAttribute("download",it.filename);
   $("lbRemove").textContent="Remove from App";
-  var delBtn=$("lbDelete");delBtn.textContent="Delete from Folder";show(delBtn,isPC);
+  var delBtn=$("lbDelete");delBtn.textContent="Move to Trash";show(delBtn,isPC);
   show($("lbPrev"),visibleItems.length>1);show($("lbNext"),visibleItems.length>1);
   var body=$("lbMedia");body.innerHTML="";
   var url=fileUrl(it.id,false);
@@ -741,9 +744,9 @@ async function removeCurrent(){
 }
 async function deleteCurrent(){
   if(!isPC||lbIdx<0)return;
-  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Delete Permanently";return;}
+  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Confirm Trash";return;}
   var it=visibleItems[lbIdx];
-  await hostAction("/api/host/media/"+encodeURIComponent(it.id)+"/delete","Deleted from folder: "+it.filename);
+  await hostAction("/api/host/media/"+encodeURIComponent(it.id)+"/delete","Moved to Trash: "+it.filename);
   closeLightbox();lastGallerySig="";renderGallery();
 }
 
@@ -951,6 +954,7 @@ $("navPhones").onclick=function(){filterDevice="";setScreen("login");};
 $("topPhonesBtn").onclick=function(){filterDevice="";setScreen("login");};
 $("topSelectBtn").onclick=toggleSelectMode;
 $("topDelSelBtn").onclick=function(){hideIds(Object.keys(selectedIds));};
+$("topTrashSelBtn").onclick=function(){deleteIds(Object.keys(selectedIds));};
 $("installTipClose").onclick=function(){safeSet(localStorage,"fastshare_hide_install_tip","1");show($("installTip"),false);};
 $("ctxOpen").onclick=function(){if(!ctxItem)return;var id=ctxItem.id;hideCtx();var i=visibleItems.findIndex(function(x){return x.id===id;});if(i>=0)openLightbox(i);};
 $("ctxRemove").onclick=function(){if(!ctxItem)return;var id=ctxItem.id;hideCtx();hideIds([id]);};

@@ -59,6 +59,40 @@ pub fn open_folder(path: str) needs { std.sys.Process } {
     run_shell(cmd)
 }
 
+/// Safely moves a file to the OS Trash / Recycle Bin (never permanently deletes).
+/// Supports Linux (`gio trash`, `trash-put`, XDG Trash fallback) and macOS (`Finder` Trash).
+pub fn move_to_trash(full_path: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => false }) {
+        return false
+    }
+    let safe = full_path.replace("'", "'\\''")
+    let cmd = "if command -v gio >/dev/null 2>&1; then gio trash -- '${safe}' >/dev/null 2>&1; elif command -v trash-put >/dev/null 2>&1; then trash-put -- '${safe}' >/dev/null 2>&1; elif command -v osascript >/dev/null 2>&1; then osascript -e 'tell application \"Finder\" to delete POSIX file \"${safe}\"' >/dev/null 2>&1; else exit 1; fi"
+    run_shell(cmd)
+    if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => true }) {
+        return true
+    }
+    // Pure XDG Trash fallback (Linux without gio/trash-cli)
+    let home = std.sys.Env.var("HOME") ?? ""
+    if home.is_empty() {
+        return false
+    }
+    let trash_files = std.path.join(std.path.join(std.path.join(home, ".local"), "share"), std.path.join("Trash", "files"))
+    let _ = std.sys.Fs.make_dir_all(trash_files) catch { std.sys.IoError { .. } => return false }
+    let start: u64 = 0u64
+    for i in 0..full_path.len() {
+        if full_path.byte(i) == 47 { start = i + 1u64 }
+    }
+    let base = full_path[start..full_path.len()].clone()
+    let dst = std.path.join(trash_files, base)
+    let moved = try {
+        std.sys.Fs.rename(full_path, dst)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    moved
+}
+
 /// Best-effort detection of the primary Home Wi-Fi / LAN IPv4 address.
 pub fn detect_lan_ip() -> str needs { std.sys.Fs, std.sys.Process } {
     let tmp_ip = "/tmp/fastshare_lan_ip.txt"

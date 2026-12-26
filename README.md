@@ -35,9 +35,9 @@
   1. **Transfer Order** — exact sequence photos arrived.
   2. **By Date** — grouped chronologically (`YYYY-MM-DD`).
   3. **By Device / Type** — grouped by device and photo/video type.
-- **Safe Removal vs PC Delete** —
-  - **`Remove`** (on **both phone & PC**, multi-select `Select → Remove (N)`, and right-click → *Remove from app*) removes a photo **only from the FastShare app** — your file stays safe on both your PC and your phone.
-  - **`Delete from PC`** (PC-only right-click / lightbox) removes the file from `~/Pictures/FastShare` on your computer when you want to free space.
+- **Safe Removal vs Move to Trash** —
+  - **`Remove from App`** (on **both phone & PC**, multi-select `Select → Remove from App (N)`, and right-click) removes a photo **only from the FastShare app** — your file stays safe on both your PC and your phone.
+  - **`Move to Trash`** (PC-only right-click, lightbox, and multi-select `Move to Trash (N)`) moves the file safely to your computer's **Trash / Recycle Bin** so mistakes are recoverable (`gio trash` / `trash-put` / XDG Trash on Linux, Finder Trash on macOS).
 - **Auto-Scan Existing Files** — any supported photo/video already placed inside `~/Pictures/FastShare` appears automatically on startup.
 - **Strictly Photo Gallery Only** — accepts only `JPG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, `AVIF`, `MP4`, `MOV`, and `M4V` (verified by magic bytes). Disguised scripts, executables, HTML, and SVG (`image/svg+xml`) are rejected.
 
