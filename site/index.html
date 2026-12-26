@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="page-type" content="software" />
+<meta name="site-kind" content="software" />
+<meta name="theme-color" content="#0f0f10" />
+<meta name="description" content="Move photos from your phone to your PC over Home Wi-Fi. No WhatsApp, no cloud, no compression. Built in Blood." />
+<title>FastShare — Home Wi-Fi Photo Sync</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<style>
+:root{
+  --bg:#0b0b0c;
+  --canvas:#0f0f10;
+  --rail:#131315;
+  --surface:#161618;
+  --elev:#1d1d20;
+  --hover:#252529;
+  --line:#26262a;
+  --line-hi:#3a3a40;
+  --fg:#ececef;
+  --muted:#8e8e96;
+  --dim:#5a5a62;
+  --green:#4cc38a;
+  --amber:#e5b842;
+  --max:1160px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;background:var(--bg)}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  line-height:1.5;
+}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer;border:none;background:none}
+
+/* Subtle top grid glow (Orca aesthetic, restrained monochrome) */
+.hero-bg{
+  position:relative;
+  background:
+    radial-gradient(60% 45% at 50% 0%, rgba(255,255,255,0.045), transparent 70%),
+    linear-gradient(to bottom, #0f0f10 0%, #0b0b0c 100%);
+  border-bottom:1px solid var(--line);
+}
+.hero-bg::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+  background-size:48px 48px;
+  mask-image:radial-gradient(70% 60% at 50% 15%, #000 0%, transparent 100%);
+  -webkit-mask-image:radial-gradient(70% 60% at 50% 15%, #000 0%, transparent 100%);
+  pointer-events:none;
+}
+
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px;position:relative}
+
+/* Nav */
+header{
+  position:sticky;
+  top:0;
+  z-index:30;
+  height:60px;
+  background:rgba(11,11,12,0.84);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.nav{height:100%;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650;letter-spacing:-0.02em}
+.brand img{width:26px;height:26px;border-radius:6px;display:block}
+.nav-links{display:flex;align-items:center;gap:22px;font-size:13.5px;color:var(--muted)}
+.nav-links a:hover{color:var(--fg)}
+@media(max-width:720px){.nav-links{display:none}}
+.nav-cta{display:flex;align-items:center;gap:8px}
+
+/* Buttons */
+.btn{
+  height:36px;
+  padding:0 15px;
+  border-radius:8px;
+  font-size:13.5px;
+  font-weight:500;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  border:1px solid var(--line-hi);
+  background:var(--surface);
+  color:var(--fg);
+  transition:background .14s,border-color .14s,transform .12s;
+  white-space:nowrap;
+}
+.btn:hover{background:var(--hover);border-color:#4b4b53;transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.primary{background:var(--fg);color:#0b0b0c;border-color:var(--fg);font-weight:600}
+.btn.primary:hover{background:#d7d7dd;border-color:#d7d7dd}
+.btn.lg{height:44px;padding:0 22px;font-size:14.5px;border-radius:9px}
+.btn.sm{height:32px;padding:0 12px;font-size:12.5px}
+
+/* Hero */
+.hero{padding:68px 0 64px;text-align:center}
+.status-pill{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--muted);
+  padding:5px 12px;
+  border-radius:999px;
+  border:1px solid var(--line);
+  background:rgba(22,22,24,0.9);
+  margin-bottom:22px;
+}
+.dot{width:7px;height:7px;border-radius:999px;background:var(--green);flex-shrink:0}
+.dot.amber{background:var(--amber)}
+h1{
+  margin:0 auto;
+  max-width:780px;
+  font-size:clamp(36px,6vw,60px);
+  line-height:1.05;
+  letter-spacing:-0.035em;
+  font-weight:700;
+}
+.hero-sub{
+  margin:18px auto 0;
+  max-width:560px;
+  font-size:clamp(15.5px,2vw,18px);
+  color:var(--muted);
+  line-height:1.55;
+}
+.hero-actions{
+  margin-top:28px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.hero-meta{
+  margin-top:14px;
+  font-size:12px;
+  color:var(--dim);
+}
+
+/* Interactive Orca App Window Preview */
+.app-frame{
+  margin:46px auto 0;
+  max-width:1020px;
+  background:var(--canvas);
+  border:1px solid var(--line-hi);
+  border-radius:14px;
+  overflow:hidden;
+  box-shadow:0 36px 90px rgba(0,0,0,0.68), 0 0 0 1px rgba(255,255,255,0.03) inset;
+  text-align:left;
+}
+.win-bar{
+  height:36px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 14px;
+  border-bottom:1px solid var(--line);
+  background:var(--rail);
+}
+.lights{display:flex;gap:7px}
+.lights span{width:11px;height:11px;border-radius:999px;background:#3a3a40}
+.lights span:nth-child(1){background:#ff5f57}
+.lights span:nth-child(2){background:#febc2e}
+.lights span:nth-child(3){background:#28c840}
+.win-tabs{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px}
+.win-tab{font-size:11px;color:var(--muted);padding:3px 10px;border-radius:4px;cursor:pointer;transition:background .12s,color .12s}
+.win-tab.active{background:var(--hover);color:var(--fg)}
+.win-body{display:grid;grid-template-columns:208px 1fr;min-height:420px}
+@media(max-width:760px){.win-body{grid-template-columns:1fr}.mock-rail{display:none}}
+.mock-rail{
+  background:var(--rail);
+  border-right:1px solid var(--line);
+  padding:14px 10px;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+}
+.mock-sec{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:10px 8px 4px}
+.mock-item{
+  height:32px;
+  padding:0 10px;
+  border-radius:7px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:12.5px;
+  color:var(--muted);
+}
+.mock-item.active{background:var(--hover);color:var(--fg);font-weight:500}
+.mock-pill{font-size:10.5px;padding:1px 6px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.mock-main{padding:16px;display:flex;flex-direction:column;gap:14px}
+.mock-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.mock-top small{color:var(--dim);font-weight:400;margin-left:6px;font-size:12px}
+.mock-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:600px){.mock-grid{grid-template-columns:repeat(2,1fr)}}
+.m-tile{
+  aspect-ratio:1/1;
+  border-radius:7px;
+  border:1px solid var(--line);
+  position:relative;
+  overflow:hidden;
+  transition:border-color .14s,transform .14s;
+}
+.m-tile:hover{border-color:var(--line-hi);transform:translateY(-2px)}
+.m-tile span{
+  position:absolute;
+  left:7px;
+  bottom:7px;
+  font-size:9.5px;
+  font-weight:600;
+  color:#ececef;
+  padding:2px 6px;
+  border-radius:4px;
+  background:rgba(15,15,16,0.72);
+  border:1px solid rgba(255,255,255,0.08);
+}
+.m-a{background:linear-gradient(135deg,#27313d 0%,#14181e 55%,#2b2623 100%)}
+.m-b{background:linear-gradient(160deg,#1f2926 0%,#111614 60%,#313a35 100%)}
+.m-c{background:linear-gradient(145deg,#332a27 0%,#181413 58%,#222830 100%)}
+.m-d{background:linear-gradient(150deg,#24262e 0%,#121316 58%,#33312b 100%)}
+.m-e{background:linear-gradient(135deg,#1f242c 0%,#14161a 52%,#2a3531 100%)}
+.m-f{background:linear-gradient(140deg,#2d2a24 0%,#141312 60%,#252930 100%)}
+.m-g{background:linear-gradient(155deg,#26242d 0%,#131216 56%,#28302c 100%)}
+.m-h{background:linear-gradient(135deg,#2a3036 0%,#131518 62%,#352c27 100%)}
+.mock-foot{
+  margin-top:auto;
+  padding-top:10px;
+  border-top:1px solid var(--line);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:11.5px;
+  color:var(--dim);
+}
+
+/* Sections */
+section{padding:84px 0;border-bottom:1px solid var(--line)}
+.sec-label{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 10px}
+h2{margin:0 0 12px;font-size:clamp(26px,3.8vw,38px);letter-spacing:-0.03em;line-height:1.12;font-weight:700}
+.sec-sub{margin:0;max-width:580px;color:var(--muted);font-size:15.5px;line-height:1.55}
+
+/* Steps */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+@media(max-width:820px){.steps{grid-template-columns:1fr}}
+.card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:22px;
+  transition:border-color .14s,transform .14s;
+}
+.card:hover{border-color:var(--line-hi);transform:translateY(-2px)}
+.step-num{
+  width:28px;height:28px;border-radius:7px;
+  background:var(--elev);border:1px solid var(--line-hi);
+  display:inline-flex;align-items:center;justify-content:center;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12px;font-weight:700;color:var(--fg);margin-bottom:14px;
+}
+.card h3{margin:0 0 6px;font-size:16px;font-weight:600;letter-spacing:-0.015em}
+.card p{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
+
+/* Features 2x2 */
+.feat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:34px}
+@media(max-width:760px){.feat-grid{grid-template-columns:1fr}}
+.feat-tag{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:11px;font-weight:600;color:var(--muted);
+  background:var(--bg);border:1px solid var(--line);
+  padding:3px 9px;border-radius:999px;margin-bottom:12px;
+}
+
+/* Downloads */
+.dl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:34px}
+@media(max-width:820px){.dl-grid{grid-template-columns:1fr}}
+.dl-card{display:flex;flex-direction:column;gap:14px;justify-content:space-between}
+.dl-badge{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--line-hi);color:var(--muted)}
+.dl-badge.ok{color:var(--green);border-color:#234433;background:#101d16}
+.dl-badge.exp{color:var(--amber);border-color:#4b3e1b;background:#1d1a10}
+.dl-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+details.src-box{
+  margin-top:20px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:14px 18px;
+}
+details.src-box summary{cursor:pointer;font-size:13.5px;font-weight:500;color:var(--muted)}
+details.src-box summary:hover{color:var(--fg)}
+pre{
+  margin:12px 0 0;
+  padding:14px;
+  border-radius:8px;
+  background:var(--bg);
+  border:1px solid var(--line);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12.5px;
+  color:#d4d4d8;
+  overflow-x:auto;
+  line-height:1.55;
+}
+
+/* Security callout */
+.sec-banner{
+  margin-top:28px;
+  padding:20px 22px;
+  border-radius:12px;
+  border:1px solid #443a1f;
+  background:#17150f;
+  display:flex;
+  align-items:flex-start;
+  gap:14px;
+}
+.sec-banner p{margin:4px 0 0;font-size:13.5px;color:#cfc4a5;line-height:1.5}
+.sec-banner strong{color:#f3e5b8}
+
+/* Footer */
+footer{padding:36px 0;color:var(--dim);font-size:13px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.foot-links{display:flex;gap:18px}
+.foot-links a:hover{color:var(--fg)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">
+      <img src="/logo.svg" alt="FastShare" />
+      <span>FastShare</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#security">Security</a>
+      <a href="#download">Download</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn sm" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener">GitHub</a>
+      <a class="btn sm primary" href="#download">Download</a>
+    </div>
+  </div>
+</header>
+
+<div id="top" class="hero-bg">
+  <div class="wrap hero">
+    <div class="status-pill">
+      <span class="dot"></span>
+      <span>v0.1.0 · Home Wi-Fi Only · Zero Cloud</span>
+    </div>
+    <h1>Send photos from your phone to your PC. No WhatsApp.</h1>
+    <p class="hero-sub">
+      A fast, minimalist photo app built in Blood. Scan a QR code on your Home Wi-Fi and move full-quality photos straight to any folder on your computer.
+    </p>
+    <div class="hero-actions">
+      <a id="primaryDl" class="btn lg primary" href="https://github.com/Vassity/FastShare/releases/latest">Download FastShare</a>
+      <a class="btn lg" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener">View on GitHub</a>
+    </div>
+    <div class="hero-meta">Works with iPhone, iPad, and Android · Zero extra phone permissions · Original quality up to 256 MB</div>
+
+    <!-- Live Interactive Orca-Style Preview of FastShare -->
+    <div class="app-frame" aria-label="FastShare desktop interface preview">
+      <div class="win-bar">
+        <div class="lights"><span></span><span></span><span></span></div>
+        <div class="win-tabs">
+          <button class="win-tab active" data-view="order" type="button">Order</button>
+          <button class="win-tab" data-view="date" type="button">Date</button>
+          <button class="win-tab" data-view="device" type="button">Device</button>
+        </div>
+        <div style="font-size:11px;color:var(--dim);display:flex;align-items:center;gap:6px">
+          <span class="dot"></span>Home Wi-Fi
+        </div>
+      </div>
+      <div class="win-body">
+        <aside class="mock-rail">
+          <div class="mock-item active"><span>Gallery</span><span class="mock-pill">8</span></div>
+          <div class="mock-item"><span>Phones</span><span class="mock-pill">1</span></div>
+          <div class="mock-sec">Views</div>
+          <div class="mock-item active"><span>Transfer Order</span></div>
+          <div class="mock-item"><span>By Date</span></div>
+          <div class="mock-item"><span>By Device</span></div>
+          <div class="mock-sec">Saved Folder</div>
+          <div class="mock-item"><span>Pictures/FastShare</span></div>
+        </aside>
+        <div class="mock-main">
+          <div class="mock-top">
+            <div><span id="mockHeading">Gallery</span><small id="mockMeta">8 items · Pictures/FastShare</small></div>
+            <div style="display:flex;gap:6px">
+              <span class="btn sm" style="height:26px;font-size:11px">Select</span>
+              <span class="btn sm primary" style="height:26px;font-size:11px">+ Send</span>
+            </div>
+          </div>
+          <div id="mockGrid" class="mock-grid">
+            <div class="m-tile m-a"><span>IMG_4021.HEIC</span></div>
+            <div class="m-tile m-b"><span>IMG_4020.JPG</span></div>
+            <div class="m-tile m-c"><span>CLIP_091.MOV</span></div>
+            <div class="m-tile m-d"><span>IMG_4019.HEIC</span></div>
+            <div class="m-tile m-e"><span>IMG_4018.PNG</span></div>
+            <div class="m-tile m-f"><span>IMG_4017.HEIC</span></div>
+            <div class="m-tile m-g"><span>IMG_4016.JPG</span></div>
+            <div class="m-tile m-h"><span>IMG_4015.JPG</span></div>
+          </div>
+          <div class="mock-foot">
+            <span>Remove from App keeps files safe · Move to Trash is recoverable</span>
+            <span>Original quality</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <div class="sec-label">How it works</div>
+    <h2>Connected in under 20 seconds.</h2>
+    <p class="sec-sub">No accounts, no cloud sign-up, and no cables. Just your Home Wi-Fi.</p>
+    <div class="steps">
+      <div class="card">
+        <div class="step-num">01</div>
+        <h3>Open FastShare on your PC</h3>
+        <p>Download and run FastShare. Choose any folder where you want your photos saved — or keep the default <code>Pictures/FastShare</code>.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">02</div>
+        <h3>Scan the QR code</h3>
+        <p>Point your iPhone or Android camera at the screen. It opens right away with zero camera, mic, contacts, or location permissions.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">03</div>
+        <h3>Match the PIN &amp; send</h3>
+        <p>Confirm the 6-digit PIN matches on both screens and click Approve. Photos arrive immediately in original quality.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="sec-label">Features</div>
+    <h2>Built to feel instant and stay out of your way.</h2>
+    <p class="sec-sub">WhatsApp shrinks your photos. FastShare keeps every pixel and skips the cloud entirely.</p>
+    <div class="feat-grid">
+      <div class="card">
+        <div class="feat-tag"><span class="dot"></span>Performance</div>
+        <h3>Instant previews &amp; 4× parallel uploads</h3>
+        <p>Selected photos appear immediately with live progress bars while uploading in parallel. Lightweight cached thumbnails keep scrolling effortless while downloads stay 100% original.</p>
+      </div>
+      <div class="card">
+        <div class="feat-tag">Non-destructive</div>
+        <h3>3 clean gallery views</h3>
+        <p>Switch between <strong>Transfer Order</strong>, <strong>By Date</strong>, and <strong>By Device</strong> inside FastShare without changing a single folder inside your phone.</p>
+      </div>
+      <div class="card">
+        <div class="feat-tag">Safety first</div>
+        <h3>Remove from App vs Move to Trash</h3>
+        <p><strong>Remove from App</strong> hides photos from FastShare while keeping every file safe. <strong>Move to Trash</strong> sends files straight to your computer's Trash / Recycle Bin.</p>
+      </div>
+      <div class="card">
+        <div class="feat-tag">Every device</div>
+        <h3>iPhone, Android &amp; Add to Home Screen</h3>
+        <p>Add FastShare to your phone's Home Screen for a full-screen app icon with no browser bar. Includes a Mac-free iOS Shortcuts auto-sync guide.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="security">
+  <div class="wrap">
+    <div class="sec-label">Security &amp; Privacy</div>
+    <h2>Private by default. Honest about limits.</h2>
+    <p class="sec-sub">Everything stays inside your home network — no servers, no analytics, no third-party CDNs.</p>
+    <div class="sec-banner">
+      <span class="dot amber" style="margin-top:6px"></span>
+      <div>
+        <strong>Home Wi-Fi Only (v0.1 Security Notice)</strong>
+        <p>FastShare v0.1 is built in <a href="https://github.com/anomalyco/blood" target="_blank" rel="noopener" style="text-decoration:underline">Blood</a>, a pre-alpha systems language whose networking/TLS stack is not yet security-audited. Use FastShare strictly on your private Home Wi-Fi and never forward port <code>3847</code> on your router. Remote 5G sync over an audited encrypted tunnel (Tailscale / WireGuard) is planned for v2.</p>
+      </div>
+    </div>
+    <div class="steps" style="margin-top:16px">
+      <div class="card">
+        <h3>Strict media-only filter</h3>
+        <p>Every upload is checked by magic bytes. Only safe photos and videos are accepted; scripts, executables, HTML, and SVG are rejected.</p>
+      </div>
+      <div class="card">
+        <h3>PIN + PC Approve</h3>
+        <p>Even devices on the same Wi-Fi cannot connect without the ephemeral QR token, matching 6-digit PIN, and your manual approval on the PC.</p>
+      </div>
+      <div class="card">
+        <h3>Instant Disconnect</h3>
+        <p>Device keys are stored SHA-256 hashed on disk. Clicking <code>×</code> next to any saved phone blocks it immediately.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="download" style="border-bottom:none">
+  <div class="wrap">
+    <div class="sec-label">Download</div>
+    <h2>Get FastShare v0.1.0</h2>
+    <p class="sec-sub">Pick your computer below. Phones connect automatically by scanning the QR code — no app store download needed.</p>
+    <div class="dl-grid">
+      <div class="card dl-card">
+        <div>
+          <div class="dl-head"><h3>Linux</h3><span class="dl-badge ok">Ready</span></div>
+          <p style="margin-top:8px">Single native binary for x86-64. Includes the optional LAN-only <code>ufw</code> firewall helper script.</p>
+        </div>
+        <a class="btn primary" href="https://github.com/Vassity/FastShare/releases/latest">Download for Linux</a>
+      </div>
+      <div class="card dl-card">
+        <div>
+          <div class="dl-head"><h3>macOS</h3><span class="dl-badge ok">Supported</span></div>
+          <p style="margin-top:8px">Apple Silicon native build with automatic Wi-Fi IP detection and Finder Trash support.</p>
+        </div>
+        <a class="btn" href="https://github.com/Vassity/FastShare/releases/latest">Download for macOS</a>
+      </div>
+      <div class="card dl-card">
+        <div>
+          <div class="dl-head"><h3>Windows (.exe)</h3><span class="dl-badge exp">Experimental</span></div>
+          <p style="margin-top:8px">Blood's Windows target is currently experimental in 0.x — check GitHub Releases for the latest automated build.</p>
+        </div>
+        <a class="btn" href="https://github.com/Vassity/FastShare/releases/latest">Check Windows Build</a>
+      </div>
+    </div>
+
+    <details class="src-box">
+      <summary>Developers: build from source with Blood 0.0.22</summary>
+      <pre>git clone https://github.com/Vassity/FastShare.git
+cd FastShare
+make build-headless
+./dist/fastshare --headless --port 3847</pre>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <div style="display:flex;align-items:center;gap:8px">
+      <img src="/logo.svg" alt="" width="18" height="18" style="border-radius:4px" />
+      <span>FastShare · MIT License</span>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Vassity/FastShare/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/Vassity/FastShare/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+      <a href="https://github.com/Vassity/FastShare/blob/main/docs/IOS_SHORTCUT.md" target="_blank" rel="noopener">iOS Shortcut</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Detect OS for primary download label
+(function(){
+  var ua=navigator.userAgent||"";
+  var el=document.getElementById("primaryDl");
+  if(!el)return;
+  if(/Win/i.test(ua))el.textContent="Download for Windows (Beta)";
+  else if(/Mac/i.test(ua))el.textContent="Download for macOS";
+  else if(/Linux/i.test(ua))el.textContent="Download for Linux";
+})();
+
+// Interactive tab toggle inside the Orca window preview
+document.querySelectorAll(".win-tab").forEach(function(btn){
+  btn.onclick=function(){
+    document.querySelectorAll(".win-tab").forEach(function(b){b.classList.remove("active");});
+    btn.classList.add("active");
+    var v=btn.dataset.view;
+    var h=document.getElementById("mockHeading");
+    var m=document.getElementById("mockMeta");
+    if(v==="order"){h.textContent="Gallery";m.textContent="8 items · Transfer Order";}
+    else if(v==="date"){h.textContent="Today";m.textContent="8 items · By Date";}
+    else{h.textContent="My iPhone";m.textContent="7 Photos · 1 Video";}
+  };
+});
+</script>
+</body>
+</html>

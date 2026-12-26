@@ -1,0 +1,77 @@
+name: Release Builds
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.22
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          "$HOME/.blood/bin/blood" toolchain install 0.0.22
+          "$HOME/.blood/bin/blood" toolchain default 0.0.22
+          "$HOME/.blood/bin/blood" pkg fetch
+      - name: Build Linux x86_64 binary
+        run: |
+          make build-headless
+          tar -czf FastShare-linux-x86_64.tar.gz -C dist fastshare -C .. scripts/setup-firewall.sh README.md LICENSE
+      - name: Upload Linux release asset
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: FastShare-linux-x86_64.tar.gz
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.22
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          "$HOME/.blood/bin/blood" toolchain install 0.0.22
+          "$HOME/.blood/bin/blood" toolchain default 0.0.22
+          "$HOME/.blood/bin/blood" pkg fetch
+      - name: Build macOS binary
+        run: |
+          make build-headless
+          tar -czf FastShare-macos-arm64.tar.gz -C dist fastshare -C .. README.md LICENSE
+      - name: Upload macOS release asset
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: FastShare-macos-arm64.tar.gz
+
+  build-windows-experimental:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows .exe (experimental Blood 0.0.22)
+        shell: pwsh
+        run: |
+          Write-Host "Windows Blood 0.0.22 installer is experimental; see https://github.com/anomalyco/blood/releases"
+          $zip = "https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $zip -OutFile blood.zip
+          Expand-Archive blood.zip -DestinationPath "$env:USERPROFILE\.blood"
+          $bin = Get-ChildItem -Path "$env:USERPROFILE\.blood" -Recurse -Filter "blood.exe" | Select-Object -First 1
+          if (-not $bin) { throw "blood.exe not found in archive" }
+          & $bin.FullName pkg fetch
+          & $bin.FullName build fastshare.main -o FastShare-windows-x86_64.exe
+      - name: Upload Windows .exe release asset
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') && success()
+        with:
+          files: FastShare-windows-x86_64.exe
