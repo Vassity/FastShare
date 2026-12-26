@@ -1,217 +1,323 @@
 namespace FastShare.web_page
 
-/// Returns the ultra-minimalist, Orca-themed (matte dark grey/black) FastShare UI.
-/// Zero external CDNs, zero cloud, zero extra phone permissions.
-/// Hardened so no browser restriction (e.g. iOS private mode) can ever leave a blank black screen.
+/// Returns the ultra-fast, native-feeling Orca-themed FastShare app UI.
+/// Features: Orca left sidebar (PC), thumb-friendly bottom bar (phone),
+/// instant local upload previews, 3x parallel uploads, drag-and-drop,
+/// zero-flicker incremental updates, and verified ISO/IEC 18004 QR code.
 pub fn html() -> str {
     r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
 <meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#0f0f10" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="FastShare" />
 <title>FastShare</title>
 <style>
 :root{
   --bg:#0f0f10;
-  --surface:#161618;
-  --elev:#1d1d20;
-  --hover:#26262a;
-  --line:#28282b;
-  --line-hi:#3b3b40;
+  --rail:#131315;
+  --surface:#17171a;
+  --elev:#1e1e22;
+  --hover:#27272c;
+  --line:#26262a;
+  --line-hi:#3b3b42;
   --fg:#ececef;
-  --muted:#8a8a91;
-  --dim:#5a5a61;
+  --muted:#8e8e96;
+  --dim:#595962;
   --green:#4cc38a;
   --amber:#e5b842;
   --red:#e5534b;
+  --rail-w:210px;
 }
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;padding:0}
+a{color:inherit;text-decoration:none}
 .hide{display:none!important}
 
-/* Top minimal chrome */
-.topbar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:10;gap:12px}
-.brand{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+/* App Shell */
+.shell{display:flex;height:100%;width:100%}
+.rail{width:var(--rail-w);flex-shrink:0;background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 10px;gap:4px}
+.brand-row{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.brand{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+.logo-mark{width:20px;height:20px;border-radius:5px;border:1px solid var(--line-hi);background:var(--elev);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.logo-mark svg{width:12px;height:12px;display:block}
 .dot{width:7px;height:7px;border-radius:999px;background:var(--dim);flex-shrink:0}
 .dot.ok{background:var(--green)}
 .dot.wait{background:var(--amber)}
 .dot.bad{background:var(--red)}
-.tabs{display:flex;align-items:center;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:2px}
-.tab{font-size:12px;font-weight:500;color:var(--muted);padding:5px 11px;border-radius:6px;transition:background .12s,color .12s}
-.tab:hover{color:var(--fg)}
-.tab.active{background:var(--hover);color:var(--fg)}
+.nav-sec{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);padding:10px 8px 4px}
+.nav-item{width:100%;height:34px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted);transition:background .1s,color .1s}
+.nav-item:hover{background:var(--surface);color:var(--fg)}
+.nav-item.active{background:var(--hover);color:var(--fg)}
+.nav-left{display:flex;align-items:center;gap:9px;min-width:0}
+.nav-left svg{width:15px;height:15px;flex-shrink:0;opacity:.85}
+.pill-num{font-size:11px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-radius:999px}
+.pill-num.warn{color:var(--amber);border-color:#4b3e1b;background:#1d1a10}
+.rail-spacer{flex:1}
+.rail-foot{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.rail-meta{font-size:11px;color:var(--dim);padding:0 6px;display:flex;align-items:center;justify-content:space-between}
+
+/* Main workspace column */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%;background:var(--bg);position:relative}
+.topbar{height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);gap:10px}
+.top-title{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+.top-sub{font-size:12px;color:var(--dim);font-weight:400}
 .actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.btn{height:30px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);text-decoration:none;transition:background .12s,border-color .12s}
+.btn{height:30px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);transition:background .1s,border-color .1s}
 .btn:hover{background:var(--hover);border-color:var(--line-hi)}
 .btn.primary{background:var(--fg);color:#0f0f10;border-color:var(--fg);font-weight:600}
-.btn.primary:hover{background:#d9d9de}
+.btn.primary:hover{background:#dadae0}
 .btn.danger{color:var(--red);border-color:#3a2323;background:#1a1313}
 .btn.danger:hover{background:#261717}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
 .btn.ghost:hover{color:var(--fg);background:var(--surface)}
 
-/* Visible fallback banner (prevents silent failures) */
+.scroll-pane{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
 .err-banner{margin:10px 16px 0;padding:10px 12px;border-radius:8px;border:1px solid #3a2323;background:#1a1313;color:#f2a6a2;font-size:12.5px}
 
-/* Centered Connect / Login screen */
-.login-wrap{min-height:calc(100vh - 48px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 16px}
-.login-card{width:100%;max-width:640px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+/* Connect / Login view */
+.login-wrap{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px}
+.login-card{width:100%;max-width:650px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .login-grid{display:grid;grid-template-columns:1fr 1fr}
-@media(max-width:600px){.login-grid{grid-template-columns:1fr}}
+@media(max-width:640px){.login-grid{grid-template-columns:1fr}}
 .pane{padding:24px}
 .pane + .pane{border-left:1px solid var(--line)}
-@media(max-width:600px){.pane + .pane{border-left:none;border-top:1px solid var(--line)}}
-.label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 14px}
+@media(max-width:640px){.pane + .pane{border-left:none;border-top:1px solid var(--line)}}
+.label{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 12px}
 .heading{font-size:18px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
 .sub{font-size:13px;color:var(--muted);line-height:1.45;margin:0}
-
-/* Saved phones list */
-.phone-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
-.phone-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--elev);transition:border-color .12s,background .12s;cursor:pointer}
+.phone-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.phone-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--elev);cursor:pointer;transition:background .1s,border-color .1s}
 .phone-row:hover{background:var(--hover);border-color:var(--line-hi)}
-.phone-name{font-size:13.5px;font-weight:500;display:flex;align-items:center;gap:8px}
+.phone-name{font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
 .phone-meta{font-size:11.5px;color:var(--muted)}
 .phone-del{width:24px;height:24px;border-radius:6px;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;font-size:15px}
 .phone-del:hover{color:var(--red);background:#261717}
-.empty-phones{padding:18px 12px;border:1px dashed var(--line);border-radius:8px;text-align:center;color:var(--dim);font-size:12.5px;margin-top:12px}
-
-/* QR box */
+.empty-phones{padding:18px 12px;border:1px dashed var(--line);border-radius:8px;text-align:center;color:var(--dim);font-size:12.5px;margin-top:10px}
 .qr-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
 .qr-frame{background:#fff;padding:10px;border-radius:10px;width:204px;height:204px;display:flex;align-items:center;justify-content:center}
 .qr-frame svg{width:100%;height:100%;display:block;shape-rendering:crispEdges}
 .qr-url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.qr-actions{display:flex;gap:6px}
-
-/* Approval banner inside card */
-.approve-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:#1b1a16}
+.approve-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:#1b1a15}
 .pin-inline{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;font-weight:700;letter-spacing:4px;color:var(--amber)}
-
-/* Phone pair input */
-.input{width:100%;height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:14px;outline:none;margin:14px 0 10px}
+.input{width:100%;height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:15px;outline:none;margin:14px 0 10px}
 .input:focus{border-color:var(--line-hi)}
 .pin-big{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:18px 0 8px;color:var(--fg)}
-.foot-note{margin-top:16px;font-size:11.5px;color:var(--dim);text-align:center}
+.foot-note{margin-top:14px;font-size:11.5px;color:var(--dim);text-align:center}
 
-/* Pure minimalist Gallery */
-.gallery-wrap{padding:14px 16px 40px;max-width:1400px;margin:0 auto}
-.upload-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--muted)}
-.prog-track{flex:1;height:4px;border-radius:999px;background:var(--hover);overflow:hidden;max-width:220px}
-.prog-fill{height:100%;background:var(--fg);width:0%;transition:width .1s}
-.group-hdr{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
-.group-hdr:first-child{margin-top:4px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px}
-@media(max-width:520px){.grid{grid-template-columns:repeat(3,1fr);gap:4px}}
-.tile{position:relative;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:var(--surface);border:1px solid var(--line);cursor:pointer;transition:border-color .12s}
+/* Fast Gallery */
+.gallery-pad{padding:14px 16px 88px;max-width:1480px;margin:0 auto}
+.upload-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin-bottom:12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--muted)}
+.prog-track{flex:1;height:4px;border-radius:999px;background:var(--hover);overflow:hidden;max-width:200px}
+.prog-fill{height:100%;background:var(--fg);width:0%;transition:width .08s}
+.group-hdr{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:16px 0 8px;display:flex;align-items:center;gap:8px}
+.group-hdr:first-child{margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px}
+.tile{position:relative;aspect-ratio:1/1;border-radius:7px;overflow:hidden;background:var(--surface);border:1px solid var(--line);cursor:pointer;transition:border-color .1s,transform .1s}
 .tile:hover{border-color:var(--line-hi)}
+.tile:active{transform:scale(.98)}
 .tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block}
-.tile-tag{position:absolute;bottom:6px;right:6px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;background:rgba(15,15,16,.78);color:var(--fg);border:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-.tile-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;color:var(--muted);font-size:11px;word-break:break-all}
+.tile-tag{position:absolute;bottom:6px;right:6px;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(15,15,16,.8);color:var(--fg);border:1px solid rgba(255,255,255,.1)}
+.tile-prog{position:absolute;inset:0;background:rgba(10,10,11,.45);display:flex;flex-direction:column;justify-content:flex-end;padding:8px}
+.tile-prog-bar{height:3px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden}
+.tile-prog-fill{height:100%;background:#fff;width:0%;transition:width .08s}
+.tile-prog-lbl{font-size:10px;font-weight:600;color:#fff;margin-bottom:4px;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.tile-done-dot{position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:999px;background:var(--green);border:1.5px solid #0f0f10}
+.tile-err{position:absolute;inset:0;background:rgba(30,12,12,.72);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:#ffb4b0;padding:6px;text-align:center}
+.tile-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;color:var(--muted);font-size:10.5px;word-break:break-all}
 .tile-ext{font-size:12px;font-weight:700;color:var(--fg);text-transform:uppercase;letter-spacing:.05em}
-.empty-gallery{min-height:calc(100vh - 140px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;font-size:13px}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--elev);border:1px solid var(--line-hi);color:var(--fg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:90vw;text-align:center}
+.empty-gallery{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;font-size:13px}
 
-/* Lightbox */
-.lightbox{position:fixed;inset:0;background:rgba(10,10,11,.96);z-index:40;display:flex;flex-direction:column}
-.lb-top{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);gap:10px}
+/* Mobile bottom bar (native app feel on iPhone/Android) */
+.bottom-bar{display:none;position:fixed;left:0;right:0;bottom:0;background:rgba(19,19,21,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:20;align-items:center;justify-content:space-between;gap:8px}
+.seg-tabs{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+.seg-btn{font-size:12px;font-weight:500;color:var(--muted);padding:6px 10px;border-radius:6px}
+.seg-btn.active{background:var(--hover);color:var(--fg)}
+.send-fab{height:36px;padding:0 16px;border-radius:999px;background:var(--fg);color:#0f0f10;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+
+/* Drag-and-drop overlay (PC) */
+.drop-overlay{position:fixed;inset:0;background:rgba(15,15,16,.88);border:2px dashed var(--line-hi);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:18px;font-weight:600;color:var(--fg)}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--elev);border:1px solid var(--line-hi);color:var(--fg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.55);max-width:90vw;text-align:center}
+
+/* Fullscreen Lightbox */
+.lightbox{position:fixed;inset:0;background:rgba(9,9,10,.97);z-index:70;display:flex;flex-direction:column}
+.lb-top{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--line);gap:8px;flex-shrink:0}
 .lb-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lb-meta{font-size:11.5px;color:var(--muted);margin-left:10px;white-space:nowrap}
-.lb-body{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden}
+.lb-meta{font-size:11.5px;color:var(--muted);margin-left:8px;white-space:nowrap}
+.lb-body{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden}
 .lb-body img,.lb-body video{max-width:100%;max-height:100%;border-radius:6px;object-fit:contain}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:999px;background:rgba(24,24,27,.8);border:1px solid var(--line-hi);color:var(--fg);display:flex;align-items:center;justify-content:center;font-size:18px}
+.lb-nav.prev{left:14px}
+.lb-nav.next{right:14px}
+.lb-nav:hover{background:var(--hover)}
+
+/* Responsive mobile switch */
+@media(max-width:720px){
+  .rail{display:none}
+  .grid{grid-template-columns:repeat(3,1fr);gap:3px}
+  .gallery-pad{padding:8px 8px 92px}
+  .tile{border-radius:5px}
+  .bottom-bar{display:flex}
+  .toast{bottom:76px}
+  .lb-meta{display:none}
+}
 </style>
 </head>
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <span id="statusDot" class="dot"></span>
-    <span>FastShare</span>
-  </div>
-  <div id="topTabs" class="tabs hide">
-    <button class="tab active" data-tab="order" type="button">Order</button>
-    <button class="tab" data-tab="date" type="button">Date</button>
-    <button class="tab" data-tab="device" type="button">Device</button>
-  </div>
-  <div class="actions">
-    <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
-    <button id="sendBtn" class="btn primary hide" type="button">+ Send</button>
-    <button id="connectNavBtn" class="btn ghost hide" type="button">Phones</button>
-  </div>
-</header>
-
-<div id="globalErr" class="err-banner hide"></div>
-
-<!-- Visible Default Boot Screen (prevents blank/black screen) -->
-<main id="bootView" class="login-wrap">
-  <div class="sub">Connecting to FastShare…</div>
-</main>
-
-<!-- PC Launch / Connect Screen -->
-<main id="pcLogin" class="login-wrap hide">
-  <div class="login-card">
-    <div id="approveBar" class="approve-bar hide">
-      <div>
-        <div style="font-size:13px;font-weight:600"><span id="pendName">iPhone</span> wants to connect</div>
-        <div class="sub">PIN <span id="pendPin" class="pin-inline">------</span></div>
+<div class="shell">
+  <!-- PC Orca Sidebar Rail -->
+  <aside id="rail" class="rail hide">
+    <div class="brand-row">
+      <div class="brand">
+        <span class="logo-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ececef" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.5" fill="#ececef" stroke="none"/><path d="M4 17l5-5 4 4 3-3 4 4"/></svg>
+        </span>
+        <span>FastShare</span>
       </div>
-      <div style="display:flex;gap:6px">
-        <button id="approveBtn" class="btn primary" type="button">Approve</button>
-        <button id="rejectBtn" class="btn" type="button">Deny</button>
-      </div>
+      <span id="railDot" class="dot"></span>
     </div>
-    <div class="login-grid">
-      <section class="pane">
-        <div class="label">Saved Phones</div>
-        <div id="savedList" class="phone-list"></div>
-        <div style="margin-top:14px">
-          <button id="openGalleryBtn" class="btn" style="width:100%" type="button">Open Gallery</button>
-        </div>
-      </section>
-      <section class="pane">
-        <div class="label">Scan QR Code</div>
-        <div class="qr-wrap">
-          <div id="qrBox" class="qr-frame"></div>
-          <div id="qrUrl" class="qr-url"></div>
-          <div class="qr-actions">
-            <button id="copyUrlBtn" class="btn" type="button">Copy Link</button>
-            <button id="rotateBtn" class="btn ghost" type="button">Refresh QR</button>
+
+    <button class="nav-item" id="navGallery" type="button">
+      <span class="nav-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Gallery</span></span>
+      <span id="navCount" class="pill-num">0</span>
+    </button>
+    <button class="nav-item" id="navPhones" type="button">
+      <span class="nav-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg><span>Phones</span></span>
+      <span id="navPhoneBadge" class="pill-num">0</span>
+    </button>
+
+    <div class="nav-sec">Views</div>
+    <button class="nav-item tab-btn active" data-tab="order" type="button">
+      <span class="nav-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Transfer Order</span></span>
+    </button>
+    <button class="nav-item tab-btn" data-tab="date" type="button">
+      <span class="nav-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>By Date</span></span>
+    </button>
+    <button class="nav-item tab-btn" data-tab="device" type="button">
+      <span class="nav-left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg><span>By Device</span></span>
+    </button>
+
+    <div class="rail-spacer"></div>
+    <div class="rail-foot">
+      <button id="railSendBtn" class="btn primary" style="width:100%;height:34px" type="button">+ Send Photos</button>
+      <div class="rail-meta"><span>Home Wi-Fi · v1</span><span id="railSize">0 B</span></div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="main">
+    <header class="topbar">
+      <div class="top-title">
+        <span id="topDot" class="dot"></span>
+        <span id="topTitle">FastShare</span>
+        <span id="topSub" class="top-sub"></span>
+      </div>
+      <div class="actions">
+        <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
+        <button id="topSendBtn" class="btn primary hide" type="button">+ Send</button>
+        <button id="topPhonesBtn" class="btn ghost hide" type="button">Phones</button>
+      </div>
+    </header>
+
+    <div id="globalErr" class="err-banner hide"></div>
+
+    <div class="scroll-pane" id="scrollPane">
+      <!-- Visible Boot Fallback -->
+      <main id="bootView" class="login-wrap">
+        <div class="sub">Connecting to FastShare…</div>
+      </main>
+
+      <!-- PC Connect / Saved Phones + QR -->
+      <main id="pcLogin" class="login-wrap hide">
+        <div class="login-card">
+          <div id="approveBar" class="approve-bar hide">
+            <div>
+              <div style="font-size:13px;font-weight:600"><span id="pendName">iPhone</span> wants to connect</div>
+              <div class="sub">PIN <span id="pendPin" class="pin-inline">------</span></div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button id="approveBtn" class="btn primary" type="button">Approve</button>
+              <button id="rejectBtn" class="btn" type="button">Deny</button>
+            </div>
+          </div>
+          <div class="login-grid">
+            <section class="pane">
+              <div class="label">Saved Phones</div>
+              <div id="savedList" class="phone-list"></div>
+              <div style="margin-top:14px">
+                <button id="openGalleryBtn" class="btn" style="width:100%" type="button">Open Gallery</button>
+              </div>
+            </section>
+            <section class="pane">
+              <div class="label">Scan QR Code</div>
+              <div class="qr-wrap">
+                <div id="qrBox" class="qr-frame"></div>
+                <div id="qrUrl" class="qr-url"></div>
+                <div style="display:flex;gap:6px">
+                  <button id="copyUrlBtn" class="btn" type="button">Copy Link</button>
+                  <button id="rotateBtn" class="btn ghost" type="button">Refresh QR</button>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
-      </section>
+        <div class="foot-note">Home Wi-Fi only · v1 · original quality · drag &amp; drop supported</div>
+      </main>
+
+      <!-- Phone Pair Screen -->
+      <main id="phoneLogin" class="login-wrap hide">
+        <div class="login-card" style="max-width:380px">
+          <div class="pane">
+            <div class="label">Home Wi-Fi</div>
+            <h1 class="heading">Connect to PC</h1>
+            <p class="sub">Photos only — zero extra permissions.</p>
+            <div id="phoneForm">
+              <input id="devName" class="input" type="text" placeholder="My iPhone" maxlength="36" />
+              <button id="pairBtn" class="btn primary" style="width:100%;height:40px" type="button">Connect</button>
+            </div>
+            <div id="phonePinBox" class="hide">
+              <div id="phonePin" class="pin-big">------</div>
+              <p id="phoneWait" class="sub" style="text-align:center">Confirm this PIN on your PC</p>
+            </div>
+            <p id="phoneErr" class="sub" style="color:var(--red);margin-top:10px"></p>
+          </div>
+        </div>
+      </main>
+
+      <!-- Pure Minimalist Gallery -->
+      <main id="galleryView" class="gallery-pad hide">
+        <div id="uploadStrip" class="upload-strip hide">
+          <span id="uploadLabel">Sending…</span>
+          <div class="prog-track"><div id="uploadFill" class="prog-fill"></div></div>
+        </div>
+        <div id="pendingGrid" class="grid" style="margin-bottom:8px"></div>
+        <div id="galleryContent"></div>
+      </main>
     </div>
   </div>
-  <div class="foot-note">Home Wi-Fi only · v1 · original quality</div>
-</main>
+</div>
 
-<!-- Phone Pair Screen -->
-<main id="phoneLogin" class="login-wrap hide">
-  <div class="login-card" style="max-width:380px">
-    <div class="pane">
-      <div class="label">Home Wi-Fi</div>
-      <h1 class="heading">Connect to PC</h1>
-      <p class="sub">Photos only — no extra permissions.</p>
-      <div id="phoneForm">
-        <input id="devName" class="input" type="text" placeholder="My iPhone" maxlength="36" />
-        <button id="pairBtn" class="btn primary" style="width:100%;height:38px" type="button">Connect</button>
-      </div>
-      <div id="phonePinBox" class="hide">
-        <div id="phonePin" class="pin-big">------</div>
-        <p id="phoneWait" class="sub" style="text-align:center">Confirm this PIN on your PC</p>
-      </div>
-      <p id="phoneErr" class="sub" style="color:var(--red);margin-top:10px"></p>
-    </div>
+<!-- Phone Bottom App Bar -->
+<nav id="bottomBar" class="bottom-bar hide">
+  <div class="seg-tabs">
+    <button class="seg-btn tab-btn active" data-tab="order" type="button">Order</button>
+    <button class="seg-btn tab-btn" data-tab="date" type="button">Date</button>
+    <button class="seg-btn tab-btn" data-tab="device" type="button">Device</button>
   </div>
-</main>
+  <button id="fabSendBtn" class="send-fab" type="button">+ Send</button>
+</nav>
 
-<!-- Pure Minimalist Gallery -->
-<main id="galleryView" class="gallery-wrap hide">
-  <div id="uploadBar" class="upload-bar hide">
-    <span id="uploadLabel">Uploading…</span>
-    <div class="prog-track"><div id="uploadFill" class="prog-fill"></div></div>
-  </div>
-  <div id="galleryContent"></div>
-</main>
+<!-- Drag & Drop Overlay -->
+<div id="dropOverlay" class="drop-overlay hide">
+  <div>Drop photos to save to FastShare</div>
+  <div class="sub">Original quality · instant sync</div>
+</div>
 
 <!-- Fullscreen Lightbox -->
 <div id="lightbox" class="lightbox hide">
@@ -226,16 +332,20 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
       <button id="lbClose" class="btn" type="button">Close</button>
     </div>
   </div>
-  <div id="lbBody" class="lb-body"></div>
+  <div id="lbBody" class="lb-body">
+    <button id="lbPrev" class="lb-nav prev" type="button" aria-label="Previous">‹</button>
+    <div id="lbMedia" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
+    <button id="lbNext" class="lb-nav next" type="button" aria-label="Next">›</button>
+  </div>
 </div>
 
 <div id="toast" class="toast hide"></div>
 
 <script>
-// Safe storage/history helpers (never crash in iOS private mode or QR previewers)
-function safeGet(store,k){try{return store.getItem(k)||"";}catch(e){return "";}}
-function safeSet(store,k,v){try{store.setItem(k,v);}catch(e){}}
-function safeDel(store,k){try{store.removeItem(k);}catch(e){}}
+// Safe storage helpers
+function safeGet(s,k){try{return s.getItem(k)||"";}catch(e){return "";}}
+function safeSet(s,k,v){try{s.setItem(k,v);}catch(e){}}
+function safeDel(s,k){try{s.removeItem(k);}catch(e){}}
 function safeClearHash(){try{history.replaceState(null,"","/");}catch(e){}}
 function showErr(msg){
   var el=document.getElementById("globalErr");
@@ -244,18 +354,13 @@ function showErr(msg){
   el.textContent=msg;el.classList.remove("hide");
 }
 window.onerror=function(msg){showErr("App error: "+msg);};
-window.addEventListener("unhandledrejection",function(e){
-  if(e&&e.reason)showErr("Connection error: "+(e.reason.message||e.reason));
-});
+window.addEventListener("unhandledrejection",function(e){if(e&&e.reason)showErr("Connection error: "+(e.reason.message||e.reason));});
 
 // === Verified ISO/IEC 18004 QR Code SVG encoder (Byte mode, Versions 1-4, ECC-L, mask 0) ===
 var QR=(function(){
-  var CAP=[0,17,32,53,78];
-  var EC=[0,7,10,15,20];
-  var DATA_CW=[0,19,34,55,80];
-  var ALIGN=[[],[],[6,18],[6,22],[6,26]];
-  var EXP=new Uint8Array(512),LOG=new Uint8Array(256);
-  var x=1;for(var i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}
+  var CAP=[0,17,32,53,78],EC=[0,7,10,15,20],DATA_CW=[0,19,34,55,80],ALIGN=[[],[],[6,18],[6,22],[6,26]];
+  var EXP=new Uint8Array(512),LOG=new Uint8Array(256),x=1;
+  for(var i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}
   for(var i=255;i<512;i++)EXP[i]=EXP[i-255];
   function mul(a,b){return a&&b?EXP[LOG[a]+LOG[b]]:0;}
   function rsGen(deg){
@@ -269,10 +374,7 @@ var QR=(function(){
   }
   function rsRem(data,deg){
     var g=rsGen(deg),r=data.slice().concat(new Array(deg).fill(0));
-    for(var i=0;i<data.length;i++){
-      var c=r[i];if(!c)continue;
-      for(var j=0;j<g.length;j++)r[i+j]^=mul(g[j],c);
-    }
+    for(var i=0;i<data.length;i++){var c=r[i];if(!c)continue;for(var j=0;j<g.length;j++)r[i+j]^=mul(g[j],c);}
     return r.slice(data.length);
   }
   function formatBits(mask){
@@ -284,141 +386,106 @@ var QR=(function(){
     var bytes=Array.from(new TextEncoder().encode(text));
     var v=1;while(v<=4&&bytes.length>CAP[v])v++;
     if(v>4)return '<div style="color:#111;font-size:11px;padding:8px">URL too long</div>';
-    var bits=[];
-    function push(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>i)&1);}
-    push(4,4);push(bytes.length,8);
-    for(var bi=0;bi<bytes.length;bi++)push(bytes[bi],8);
-    var maxBits=DATA_CW[v]*8;
-    for(var i=0;i<4&&bits.length<maxBits;i++)bits.push(0);
+    var bits=[];function push(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>i)&1);}
+    push(4,4);push(bytes.length,8);for(var bi=0;bi<bytes.length;bi++)push(bytes[bi],8);
+    var maxBits=DATA_CW[v]*8;for(var i=0;i<4&&bits.length<maxBits;i++)bits.push(0);
     while(bits.length%8)bits.push(0);
     var cw=[];for(var i=0;i<bits.length;i+=8){var val=0;for(var j=0;j<8;j++)val=(val<<1)|bits[i+j];cw.push(val);}
     var pad=0;while(cw.length<DATA_CW[v]){cw.push(pad?0x11:0xec);pad^=1;}
-    var all=cw.concat(rsRem(cw,EC[v]));
-    var n=17+4*v;
-    var M=[],R=[];
+    var all=cw.concat(rsRem(cw,EC[v])),n=17+4*v,M=[],R=[];
     for(var ri=0;ri<n;ri++){M.push(new Int8Array(n).fill(-1));R.push(new Uint8Array(n));}
     function set(r,c,val,res){if(r>=0&&c>=0&&r<n&&c<n){M[r][c]=val;if(res!==0)R[r][c]=1;}}
-    function finder(r0,c0){
-      for(var r=-1;r<=7;r++)for(var c=-1;c<=7;c++){
-        var inside=r>=0&&r<=6&&c>=0&&c<=6;
-        var black=inside&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4));
-        set(r0+r,c0+c,black?1:0,1);
-      }
-    }
+    function finder(r0,c0){for(var r=-1;r<=7;r++)for(var c=-1;c<=7;c++){var inside=r>=0&&r<=6&&c>=0&&c<=6;set(r0+r,c0+c,inside&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4))?1:0,1);}}
     finder(0,0);finder(0,n-7);finder(n-7,0);
     for(var i=8;i<n-8;i++){set(6,i,i%2===0?1:0,1);set(i,6,i%2===0?1:0,1);}
-    var ap=ALIGN[v];
-    if(ap.length){
-      var ar=ap[ap.length-1],ac=ap[ap.length-1];
-      for(var r=-2;r<=2;r++)for(var c=-2;c<=2;c++){
-        set(ar+r,ac+c,Math.max(Math.abs(r),Math.abs(c))!==1?1:0,1);
-      }
-    }
+    var ap=ALIGN[v];if(ap.length){var ar=ap[ap.length-1],ac=ap[ap.length-1];for(var r=-2;r<=2;r++)for(var c=-2;c<=2;c++)set(ar+r,ac+c,Math.max(Math.abs(r),Math.abs(c))!==1?1:0,1);}
     set(4*v+9,8,1,1);
     for(var i=0;i<=8;i++){if(!R[8][i])set(8,i,0,1);if(!R[i][8])set(i,8,0,1);}
     for(var i=0;i<8;i++){if(!R[8][n-1-i])set(8,n-1-i,0,1);if(!R[n-1-i][8])set(n-1-i,8,0,1);}
     var db=[];for(var ai=0;ai<all.length;ai++)for(var i=7;i>=0;i--)db.push((all[ai]>>i)&1);
     var idx=0,up=true;
-    for(var c=n-1;c>=1;c-=2){
-      if(c===6)c--;
-      for(var s=0;s<n;s++){
-        var r=up?n-1-s:s;
-        for(var dc=0;dc<2;dc++){
-          var cc=c-dc;
-          if(!R[r][cc]){
-            var bit=idx<db.length?db[idx++]:0;
-            M[r][cc]=bit^(((r+cc)%2===0)?1:0);
-          }
-        }
-      }
-      up=!up;
-    }
-    var f=formatBits(0);
-    var tl=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for(var c=n-1;c>=1;c-=2){if(c===6)c--;for(var s=0;s<n;s++){var r=up?n-1-s:s;for(var dc=0;dc<2;dc++){var cc=c-dc;if(!R[r][cc]){var bit=idx<db.length?db[idx++]:0;M[r][cc]=bit^(((r+cc)%2===0)?1:0);}}}up=!up;}
+    var f=formatBits(0),tl=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
     for(var i=0;i<15;i++)set(tl[i][0],tl[i][1],(f>>(14-i))&1,1);
     for(var i=0;i<7;i++)set(n-1-i,8,(f>>(14-i))&1,1);
     for(var i=7;i<15;i++)set(8,n-8+(i-7),(f>>(14-i))&1,1);
-    var q=4,path="";
-    for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(M[r][c]===1)path+="M"+(c+q)+","+(r+q)+"h1v1h-1z";
-    var size=n+q*2;
-    return '<svg viewBox="0 0 '+size+' '+size+'" xmlns="http://www.w3.org/2000/svg"><rect width="'+size+'" height="'+size+'" fill="#fff"/><path d="'+path+'" fill="#000"/></svg>';
+    var q=4,path="";for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(M[r][c]===1)path+="M"+(c+q)+","+(r+q)+"h1v1h-1z";
+    var size=n+q*2;return '<svg viewBox="0 0 '+size+' '+size+'" xmlns="http://www.w3.org/2000/svg"><rect width="'+size+'" height="'+size+'" fill="#fff"/><path d="'+path+'" fill="#000"/></svg>';
   };
 })();
 
-// === FastShare Client State ===
-var KEY_PHONE="fastshare_device_key";
-var KEY_HOST="fastshare_host_key";
-var hash=location.hash||"";
-var hostMatch=hash.match(/host=([a-fA-F0-9]+)/);
-var pairMatch=hash.match(/pair=([a-fA-F0-9]+)/);
-
+// === FastShare State ===
+var KEY_PHONE="fastshare_device_key",KEY_HOST="fastshare_host_key";
+var hash=location.hash||"",hostMatch=hash.match(/host=([a-fA-F0-9]+)/),pairMatch=hash.match(/pair=([a-fA-F0-9]+)/);
 var hostKey=hostMatch?hostMatch[1]:safeGet(sessionStorage,KEY_HOST);
 if(hostMatch){safeSet(sessionStorage,KEY_HOST,hostKey);safeClearHash();}
 var phoneKey=safeGet(localStorage,KEY_PHONE);
-var isPC=!!hostKey;
-var screen="login";
-var activeTab="order";
-var filterDevice="";
-var items=[];
-var devices=[];
-var pending=[];
-var pairingUrl="";
-var lastRenderedQr="";
-var toastTimer=null;
-var lbItem=null;
-var lbDeleteArmed=false;
+var isPC=!!hostKey,screen="login",activeTab="order",filterDevice="";
+var items=[],visibleItems=[],devices=[],pending=[],pairingUrl="",lastRenderedQr="",lastGallerySig="";
+var toastTimer=null,lbIdx=-1,lbDeleteArmed=false,localUploads=[];
 
 function $(id){return document.getElementById(id);}
 function show(el,on){if(el)el.classList.toggle("hide",!on);}
-function fmtSize(b){if(b<1024)return b+" B";var k=b/1024;if(k<1024)return Math.round(k)+" KB";return (k/1024).toFixed(1)+" MB";}
+function fmtSize(b){if(b<1024)return b+" B";var k=b/1024;if(k<1024)return Math.round(k)+" KB";if(k<1048576)return (k/1024).toFixed(1)+" MB";return (k/1048576).toFixed(2)+" GB";}
 function escapeHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
-function toast(msg){
-  var el=$("toast");el.textContent=msg;show(el,true);
-  clearTimeout(toastTimer);toastTimer=setTimeout(function(){show(el,false);},2800);
-}
-function fileUrl(id,dl){
-  var q=isPC?("h="+encodeURIComponent(hostKey)):("k="+encodeURIComponent(phoneKey));
-  if(dl)q+="&dl=1";
-  return "/api/media/"+encodeURIComponent(id)+"/file?"+q;
-}
+function toast(msg){var el=$("toast");el.textContent=msg;show(el,true);clearTimeout(toastTimer);toastTimer=setTimeout(function(){show(el,false);},2400);}
+function fileUrl(id,dl){var q=isPC?("h="+encodeURIComponent(hostKey)):("k="+encodeURIComponent(phoneKey));if(dl)q+="&dl=1";return "/api/media/"+encodeURIComponent(id)+"/file?"+q;}
+function setDots(cls){if($("railDot"))$("railDot").className="dot "+cls;if($("topDot"))$("topDot").className="dot "+cls;}
+
 function setScreen(next){
   screen=next;
   show($("bootView"),false);
   var g=next==="gallery";
+  show($("rail"),isPC);
   show($("pcLogin"),!g&&isPC);
   show($("phoneLogin"),!g&&!isPC);
   show($("galleryView"),g);
-  show($("topTabs"),g);
-  show($("sendBtn"),g);
-  show($("connectNavBtn"),g&&isPC);
-  if(g)renderGallery();
+  show($("bottomBar"),g);
+  show($("topSendBtn"),g);
+  show($("topPhonesBtn"),g&&isPC);
+  if($("navGallery"))$("navGallery").classList.toggle("active",g);
+  if($("navPhones"))$("navPhones").classList.toggle("active",!g);
+  $("topTitle").textContent=g?(filterDevice?((devices.find(function(d){return d.id===filterDevice;})||{}).name||"Gallery"):"Gallery"):(isPC?"Connect Phone":"FastShare");
+  $("topSub").textContent=g?(items.length+" items"):"";
+  if(g){lastGallerySig="";renderGallery();}
+}
+
+function setTab(tab){
+  activeTab=tab;
+  document.querySelectorAll(".tab-btn").forEach(function(b){b.classList.toggle("active",b.dataset.tab===tab);});
+  if(isPC&&screen!=="gallery"){setScreen("gallery");return;}
+  lastGallerySig="";
+  renderGallery();
 }
 
 function renderPCState(){
-  var dot=$("statusDot");
-  dot.className="dot"+(pending.length?" wait":(devices.length?" ok":""));
+  setDots(pending.length?"wait":(devices.length?"ok":""));
+  var totalBytes=0;for(var i=0;i<items.length;i++)totalBytes+=items[i].size_bytes||0;
+  $("navCount").textContent=String(items.length);
+  $("railSize").textContent=fmtSize(totalBytes);
+  var badge=$("navPhoneBadge");
+  if(pending.length){badge.textContent=String(pending.length)+" new";badge.className="pill-num warn";}
+  else{badge.textContent=String(devices.length);badge.className="pill-num";}
+  if(screen==="gallery")$("topSub").textContent=visibleItems.length+" item"+(visibleItems.length===1?"":"s");
+
   if(pending.length){
     var p=pending[0];
-    $("pendName").textContent=p.device_name;
-    $("pendPin").textContent=p.pin;
+    $("pendName").textContent=p.device_name;$("pendPin").textContent=p.pin;
     $("approveBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/approve","Connected "+p.device_name);};
-    $("rejectBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/reject","Denied request");};
+    $("rejectBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/reject","Denied");};
     show($("approveBar"),true);
-  }else{
-    show($("approveBar"),false);
-  }
+  }else show($("approveBar"),false);
+
   var list=$("savedList");
   if(!devices.length){
     list.innerHTML='<div class="empty-phones">No saved phones yet.<br/>Scan the QR code to pair.</div>';
   }else{
     list.innerHTML="";
     devices.forEach(function(d){
-      var row=document.createElement("div");
-      row.className="phone-row";
+      var row=document.createElement("div");row.className="phone-row";
       var count=items.filter(function(it){return it.device_id===d.id;}).length;
       row.innerHTML='<div><div class="phone-name"><span class="dot ok"></span>'+escapeHtml(d.name)+'</div><div class="phone-meta">'+count+' item'+(count===1?"":"s")+'</div></div>';
-      var del=document.createElement("button");
-      del.className="phone-del";del.title="Disconnect";del.textContent="×";
+      var del=document.createElement("button");del.className="phone-del";del.title="Disconnect";del.textContent="×";
       del.onclick=function(e){e.stopPropagation();hostAction("/api/host/devices/"+encodeURIComponent(d.id)+"/revoke","Disconnected "+d.name);};
       row.appendChild(del);
       row.onclick=function(){filterDevice=d.id;setScreen("gallery");};
@@ -432,36 +499,33 @@ function renderPCState(){
   }
 }
 
-function tileNode(it){
-  var tile=document.createElement("div");
-  tile.className="tile";
-  var url=fileUrl(it.id,false);
-  var ext=(it.ext||"").toLowerCase();
+function tileNode(it,idx){
+  var tile=document.createElement("div");tile.className="tile";
+  var url=fileUrl(it.id,false),ext=(it.ext||"").toLowerCase();
   var canInline=["jpg","jpeg","png","gif","webp","avif"].indexOf(ext)>=0;
   if(it.kind_label==="video"){
-    var v=document.createElement("video");
-    v.src=url;v.muted=true;v.playsInline=true;v.preload="metadata";
-    tile.appendChild(v);
-    var tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";
-    tile.appendChild(tag);
+    var v=document.createElement("video");v.src=url;v.muted=true;v.playsInline=true;v.preload="metadata";tile.appendChild(v);
+    var tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";tile.appendChild(tag);
   }else if(canInline){
-    var img=document.createElement("img");
-    img.src=url;img.loading="lazy";img.alt=it.filename;
-    tile.appendChild(img);
+    var img=document.createElement("img");img.src=url;img.loading="lazy";img.decoding="async";img.alt=it.filename;tile.appendChild(img);
   }else{
     var fb=document.createElement("div");fb.className="tile-fallback";
-    fb.innerHTML='<div class="tile-ext">'+escapeHtml(ext||"FILE")+'</div><div>'+escapeHtml(it.filename)+'</div>';
-    tile.appendChild(fb);
+    fb.innerHTML='<div class="tile-ext">'+escapeHtml(ext||"FILE")+'</div><div>'+escapeHtml(it.filename)+'</div>';tile.appendChild(fb);
   }
-  tile.onclick=function(){openLightbox(it);};
+  tile.onclick=function(){openLightbox(idx);};
   return tile;
 }
 
 function renderGallery(){
-  var root=$("galleryContent");
   var list=items.slice().reverse();
   if(filterDevice)list=list.filter(function(it){return it.device_id===filterDevice;});
-  if(!list.length){
+  visibleItems=list;
+  var sig=activeTab+"|"+filterDevice+"|"+list.map(function(x){return x.id;}).join(",");
+  if(sig===lastGallerySig)return;
+  lastGallerySig=sig;
+  $("topSub").textContent=list.length+" item"+(list.length===1?"":"s");
+  var root=$("galleryContent");
+  if(!list.length&&!localUploads.length){
     root.innerHTML='<div class="empty-gallery"><div>No photos yet</div><button class="btn primary" id="emptySend" type="button">+ Send Photos</button></div>';
     $("emptySend").onclick=function(){$("picker").click();};
     return;
@@ -469,59 +533,48 @@ function renderGallery(){
   root.innerHTML="";
   if(activeTab==="order"){
     var g=document.createElement("div");g.className="grid";
-    list.forEach(function(it){g.appendChild(tileNode(it));});
-    root.appendChild(g);
-    return;
+    list.forEach(function(it,i){g.appendChild(tileNode(it,i));});
+    root.appendChild(g);return;
   }
   var groups=new Map();
-  list.forEach(function(it){
+  list.forEach(function(it,i){
     var key=activeTab==="date"?it.date_day:(it.device_name+" · "+(it.kind_label==="video"?"Videos":"Photos"));
     if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push(it);
+    groups.get(key).push({it:it,i:i});
   });
   groups.forEach(function(arr,k){
-    var h=document.createElement("div");h.className="group-hdr";
-    h.textContent=k+" ("+arr.length+")";
-    root.appendChild(h);
+    var h=document.createElement("div");h.className="group-hdr";h.textContent=k+" ("+arr.length+")";root.appendChild(h);
     var g=document.createElement("div");g.className="grid";
-    arr.forEach(function(it){g.appendChild(tileNode(it));});
+    arr.forEach(function(entry){g.appendChild(tileNode(entry.it,entry.i));});
     root.appendChild(g);
   });
 }
 
-function openLightbox(it){
-  lbItem=it;lbDeleteArmed=false;
+function openLightbox(idx){
+  if(idx<0||idx>=visibleItems.length)return;
+  lbIdx=idx;lbDeleteArmed=false;
+  var it=visibleItems[idx];
   $("lbName").textContent=it.filename;
   $("lbMeta").textContent=it.device_name+" · "+fmtSize(it.size_bytes)+" · "+it.date_day;
   $("lbDownload").href=fileUrl(it.id,true);
   $("lbDownload").setAttribute("download",it.filename);
-  var delBtn=$("lbDelete");
-  delBtn.textContent="Delete";
-  show(delBtn,isPC);
-  var body=$("lbBody");body.innerHTML="";
+  var delBtn=$("lbDelete");delBtn.textContent="Delete";show(delBtn,isPC);
+  show($("lbPrev"),visibleItems.length>1);show($("lbNext"),visibleItems.length>1);
+  var body=$("lbMedia");body.innerHTML="";
   var url=fileUrl(it.id,false);
-  if(it.kind_label==="video"){
-    var v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;
-    body.appendChild(v);
-  }else{
-    var img=document.createElement("img");img.src=url;img.alt=it.filename;
-    body.appendChild(img);
-  }
+  if(it.kind_label==="video"){var v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;body.appendChild(v);}
+  else{var img=document.createElement("img");img.src=url;img.alt=it.filename;body.appendChild(img);}
   show($("lightbox"),true);
 }
+function closeLightbox(){show($("lightbox"),false);$("lbMedia").innerHTML="";lbIdx=-1;lbDeleteArmed=false;}
+function stepLightbox(dir){if(lbIdx<0||visibleItems.length<2)return;openLightbox((lbIdx+dir+visibleItems.length)%visibleItems.length);}
 
 async function deleteCurrent(){
-  if(!isPC||!lbItem)return;
-  if(!lbDeleteArmed){
-    lbDeleteArmed=true;
-    $("lbDelete").textContent="Confirm Delete";
-    return;
-  }
-  var id=lbItem.id;
-  await hostAction("/api/host/media/"+encodeURIComponent(id)+"/delete","Deleted "+lbItem.filename);
-  show($("lightbox"),false);
-  lbItem=null;lbDeleteArmed=false;
-  renderGallery();
+  if(!isPC||lbIdx<0)return;
+  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Confirm Delete";return;}
+  var it=visibleItems[lbIdx];
+  await hostAction("/api/host/media/"+encodeURIComponent(it.id)+"/delete","Deleted "+it.filename);
+  closeLightbox();lastGallerySig="";renderGallery();
 }
 
 async function hostAction(url,msg){
@@ -533,50 +586,28 @@ async function hostAction(url,msg){
 }
 
 async function pollHost(){
+  if(document.hidden)return;
   try{
     var r=await fetch("/api/host/state",{headers:{"X-FastShare-Host":hostKey}});
-    if(r.status===401){showErr("PC session expired. Reopen FastShare from the launcher.");return;}
+    if(r.status===401){showErr("PC session expired. Reopen FastShare from the bar.");return;}
     if(!r.ok)return;
     showErr("");
     var d=await r.json();
-    var prevCount=items.length;
-    pairingUrl=d.pairing_url||pairingUrl;
-    devices=d.devices||[];
-    pending=d.pending||[];
-    items=d.items||[];
+    pairingUrl=d.pairing_url||pairingUrl;devices=d.devices||[];pending=d.pending||[];items=d.items||[];
     renderPCState();
-    if(screen==="gallery"&&items.length!==prevCount)renderGallery();
-  }catch(e){
-    $("statusDot").className="dot bad";
-  }
-}
-
-async function checkPhoneHealth(){
-  try{
-    var r=await fetch("/api/health");
-    if(r.ok){$("statusDot").className="dot ok";return true;}
-  }catch(e){}
-  $("statusDot").className="dot bad";
-  return false;
+    if(screen==="gallery")renderGallery();
+  }catch(e){setDots("bad");}
 }
 
 async function pollPhone(){
-  if(!phoneKey)return;
+  if(!phoneKey||document.hidden)return;
   try{
     var r=await fetch("/api/media",{headers:{"X-FastShare-Key":phoneKey}});
-    if(r.status===401){
-      safeDel(localStorage,KEY_PHONE);phoneKey="";
-      setScreen("login");$("phoneErr").textContent="Disconnected from PC.";
-      return;
-    }
+    if(r.status===401){safeDel(localStorage,KEY_PHONE);phoneKey="";setScreen("login");$("phoneErr").textContent="Disconnected from PC.";return;}
     if(!r.ok)return;
-    var d=await r.json();
-    var prev=items.length;items=d.items||[];
-    $("statusDot").className="dot ok";
-    if(screen==="gallery"&&items.length!==prev)renderGallery();
-  }catch(e){
-    $("statusDot").className="dot bad";
-  }
+    var d=await r.json();items=d.items||[];setDots("ok");
+    if(screen==="gallery")renderGallery();
+  }catch(e){setDots("bad");}
 }
 
 async function startPhonePair(){
@@ -585,115 +616,140 @@ async function startPhonePair(){
   if(!token){$("phoneErr").textContent="Scan the QR code shown on your PC.";return;}
   var name=($("devName").value||"").trim()||"My iPhone";
   try{
-    var r=await fetch("/api/pair/request",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({token:token,device_name:name})
-    });
+    var r=await fetch("/api/pair/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:token,device_name:name})});
     var d=await r.json();
-    if(!r.ok){$("phoneErr").textContent="QR expired. Click Refresh QR on PC.";return;}
-    show($("phoneForm"),false);show($("phonePinBox"),true);
-    $("phonePin").textContent=d.pin;
-    $("statusDot").className="dot wait";
+    if(!r.ok){$("phoneErr").textContent="QR expired. Refresh QR on PC.";return;}
+    show($("phoneForm"),false);show($("phonePinBox"),true);$("phonePin").textContent=d.pin;setDots("wait");
     for(var i=0;i<240;i++){
-      await new Promise(function(res){setTimeout(res,1000);});
+      await new Promise(function(res){setTimeout(res,800);});
       var sr=await fetch("/api/pair/status/"+encodeURIComponent(d.id));
       var sd=await sr.json();
-      if(sd.status==="approved"&&sd.token){
-        phoneKey=sd.token;safeSet(localStorage,KEY_PHONE,phoneKey);
-        safeClearHash();
-        await pollPhone();setScreen("gallery");return;
-      }
-      if(sd.status==="rejected"||sd.status==="expired"){
-        $("phoneWait").textContent="Request "+sd.status+".";
-        show($("phoneForm"),true);return;
-      }
+      if(sd.status==="approved"&&sd.token){phoneKey=sd.token;safeSet(localStorage,KEY_PHONE,phoneKey);safeClearHash();await pollPhone();setScreen("gallery");return;}
+      if(sd.status==="rejected"||sd.status==="expired"){$("phoneWait").textContent="Request "+sd.status+".";show($("phoneForm"),true);return;}
     }
   }catch(e){$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";}
 }
 
-function uploadOne(file,label){
+// === Instant Local Preview + 3x Parallel Fast Upload ===
+function createPreviewCard(file){
+  var tile=document.createElement("div");tile.className="tile";
+  var objUrl="";
+  try{if(window.URL&&URL.createObjectURL)objUrl=URL.createObjectURL(file);}catch(e){}
+  var isVid=(file.type||"").indexOf("video/")===0;
+  if(objUrl&&!isVid){var img=document.createElement("img");img.src=objUrl;tile.appendChild(img);}
+  else if(objUrl&&isVid){var v=document.createElement("video");v.src=objUrl;v.muted=true;v.playsInline=true;tile.appendChild(v);}
+  else{tile.innerHTML='<div class="tile-fallback"><div class="tile-ext">...</div><div>'+escapeHtml(file.name||"file")+'</div></div>';}
+  var ov=document.createElement("div");ov.className="tile-prog";
+  var lbl=document.createElement("div");lbl.className="tile-prog-lbl";lbl.textContent="0%";
+  var bar=document.createElement("div");bar.className="tile-prog-bar";
+  var fill=document.createElement("div");fill.className="tile-prog-fill";
+  bar.appendChild(fill);ov.appendChild(lbl);ov.appendChild(bar);tile.appendChild(ov);
+  return {
+    el:tile,objUrl:objUrl,
+    progress:function(p){lbl.textContent=p+"%";fill.style.width=p+"%";},
+    done:function(dup){
+      if(ov.parentNode)ov.parentNode.removeChild(ov);
+      var dot=document.createElement("span");dot.className="tile-done-dot";tile.appendChild(dot);
+      if(dup)tile.style.opacity="0.7";
+    },
+    fail:function(err){ov.className="tile-err";ov.textContent=err;}
+  };
+}
+
+function uploadOneFast(file,card){
   return new Promise(function(resolve){
     var xhr=new XMLHttpRequest();
     xhr.open("POST","/api/media",true);
     xhr.setRequestHeader("X-Filename",encodeURIComponent(file.name||"photo"));
     xhr.setRequestHeader("X-Transfer-Mode","copy");
     xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");
-    if(isPC)xhr.setRequestHeader("X-FastShare-Host",hostKey);
-    else xhr.setRequestHeader("X-FastShare-Key",phoneKey);
-    xhr.upload.onprogress=function(e){
-      if(e.lengthComputable){
-        var pct=Math.round((e.loaded/e.total)*100);
-        $("uploadLabel").textContent=label+" · "+pct+"%";
-        $("uploadFill").style.width=pct+"%";
-      }
-    };
+    if(isPC)xhr.setRequestHeader("X-FastShare-Host",hostKey);else xhr.setRequestHeader("X-FastShare-Key",phoneKey);
+    xhr.upload.onprogress=function(e){if(e.lengthComputable)card.progress(Math.round((e.loaded/e.total)*100));};
     xhr.onload=function(){
-      var data={};
-      try{data=JSON.parse(xhr.responseText||"{}");}catch(e){}
-      if(xhr.status>=200&&xhr.status<300)resolve({ok:true,dup:!!data.duplicate});
-      else resolve({ok:false,err:(data.error||("HTTP "+xhr.status))});
+      var data={};try{data=JSON.parse(xhr.responseText||"{}");}catch(e){}
+      if(xhr.status>=200&&xhr.status<300){card.done(!!data.duplicate);resolve({ok:true,dup:!!data.duplicate});}
+      else{var er=data.error||("HTTP "+xhr.status);card.fail(er);resolve({ok:false,err:er});}
     };
-    xhr.onerror=function(){resolve({ok:false,err:"network error"});};
+    xhr.onerror=function(){card.fail("Network error");resolve({ok:false,err:"Network error"});};
     xhr.send(file);
   });
 }
 
-async function uploadFiles(files){
-  if(!files||!files.length)return;
-  var bar=$("uploadBar");show(bar,true);
-  var ok=0,dup=0,bad=0,lastErr="";
-  for(var i=0;i<files.length;i++){
-    $("uploadFill").style.width="0%";
-    $("uploadLabel").textContent="Sending "+(i+1)+"/"+files.length+"…";
-    var res=await uploadOne(files[i],"Sending "+(i+1)+"/"+files.length);
-    if(res.ok){if(res.dup)dup++;else ok++;}
-    else{bad++;lastErr=res.err;}
+async function uploadFiles(fileList){
+  var files=Array.prototype.slice.call(fileList||[]);
+  if(!files.length)return;
+  if(screen!=="gallery")setScreen("gallery");
+  var pg=$("pendingGrid");
+  var cards=files.map(function(f){var c=createPreviewCard(f);localUploads.push(c);pg.appendChild(c.el);return {file:f,card:c};});
+  var strip=$("uploadStrip");show(strip,true);
+  var doneCount=0,ok=0,dup=0,bad=0,nextIdx=0,CONCURRENCY=3;
+  $("uploadLabel").textContent="Sending 0/"+files.length+" (instant preview)";
+  $("uploadFill").style.width="0%";
+  async function worker(){
+    while(nextIdx<cards.length){
+      var idx=nextIdx++;
+      var res=await uploadOneFast(cards[idx].file,cards[idx].card);
+      doneCount++;
+      if(res.ok){if(res.dup)dup++;else ok++;}else bad++;
+      $("uploadLabel").textContent="Sending "+doneCount+"/"+files.length+"…";
+      $("uploadFill").style.width=Math.round((doneCount/files.length)*100)+"%";
+    }
   }
-  show(bar,false);
-  $("picker").value="";
-  var msg=ok+" saved"+(dup?", "+dup+" already synced":"")+(bad?", "+bad+" failed ("+lastErr+")":"");
-  toast(msg);
+  var workers=[];for(var w=0;w<Math.min(CONCURRENCY,cards.length);w++)workers.push(worker());
+  await Promise.all(workers);
+  show(strip,false);$("picker").value="";
   if(isPC)await pollHost();else await pollPhone();
-  renderGallery();
+  // Clean up instant preview tiles once real gallery tiles appear
+  setTimeout(function(){
+    cards.forEach(function(c){
+      if(c.card.el.parentNode)c.card.el.parentNode.removeChild(c.card.el);
+      if(c.card.objUrl){try{URL.revokeObjectURL(c.card.objUrl);}catch(e){}}
+    });
+    localUploads=[];lastGallerySig="";renderGallery();
+  },bad?2500:450);
+  toast(ok+" sent"+(dup?", "+dup+" already saved":"")+(bad?", "+bad+" failed":""));
 }
 
 // Bindings
 $("openGalleryBtn").onclick=function(){filterDevice="";setScreen("gallery");};
-$("connectNavBtn").onclick=function(){filterDevice="";setScreen("login");};
-$("sendBtn").onclick=function(){$("picker").click();};
+$("navGallery").onclick=function(){filterDevice="";setScreen("gallery");};
+$("navPhones").onclick=function(){filterDevice="";setScreen("login");};
+$("topPhonesBtn").onclick=function(){filterDevice="";setScreen("login");};
+$("topSendBtn").onclick=function(){$("picker").click();};
+$("railSendBtn").onclick=function(){$("picker").click();};
+$("fabSendBtn").onclick=function(){$("picker").click();};
 $("picker").onchange=function(e){uploadFiles(e.target.files);};
-$("copyUrlBtn").onclick=function(){
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(pairingUrl).then(function(){toast("Link copied");}).catch(function(){toast(pairingUrl);});
-  else toast(pairingUrl);
-};
+$("copyUrlBtn").onclick=function(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(pairingUrl).then(function(){toast("Link copied");}).catch(function(){toast(pairingUrl);});else toast(pairingUrl);};
 $("rotateBtn").onclick=function(){hostAction("/api/host/rotate","QR refreshed");};
 $("pairBtn").onclick=startPhonePair;
 $("lbDelete").onclick=deleteCurrent;
-$("lbClose").onclick=function(){show($("lightbox"),false);lbItem=null;lbDeleteArmed=false;};
-$("lightbox").onclick=function(e){if(e.target===$("lightbox")){show($("lightbox"),false);lbItem=null;lbDeleteArmed=false;}};
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){show($("lightbox"),false);lbItem=null;lbDeleteArmed=false;}});
-document.querySelectorAll(".tab").forEach(function(b){
-  b.onclick=function(){
-    document.querySelectorAll(".tab").forEach(function(x){x.classList.remove("active");});
-    b.classList.add("active");activeTab=b.dataset.tab;renderGallery();
-  };
+$("lbClose").onclick=closeLightbox;
+$("lbPrev").onclick=function(e){e.stopPropagation();stepLightbox(-1);};
+$("lbNext").onclick=function(e){e.stopPropagation();stepLightbox(1);};
+$("lightbox").onclick=function(e){if(e.target===$("lightbox")||e.target===$("lbMedia"))closeLightbox();};
+document.addEventListener("keydown",function(e){
+  if(lbIdx<0)return;
+  if(e.key==="Escape")closeLightbox();
+  else if(e.key==="ArrowLeft")stepLightbox(-1);
+  else if(e.key==="ArrowRight")stepLightbox(1);
 });
+document.querySelectorAll(".tab-btn").forEach(function(b){b.onclick=function(){setTab(b.dataset.tab);};});
+
+// Global drag-and-drop on PC
+var dragDepth=0;
+document.addEventListener("dragenter",function(e){if(e.dataTransfer&&e.dataTransfer.types&&e.dataTransfer.types.indexOf("Files")>=0){dragDepth++;show($("dropOverlay"),true);}});
+document.addEventListener("dragleave",function(){dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)show($("dropOverlay"),false);});
+document.addEventListener("dragover",function(e){e.preventDefault();});
+document.addEventListener("drop",function(e){e.preventDefault();dragDepth=0;show($("dropOverlay"),false);if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)uploadFiles(e.dataTransfer.files);});
 
 // Boot
 if(isPC){
-  setScreen("login");
-  pollHost();
-  setInterval(pollHost,1500);
+  setScreen("login");pollHost();setInterval(pollHost,1000);
 }else if(phoneKey){
-  setScreen("gallery");
-  pollPhone();
-  setInterval(pollPhone,2500);
+  setScreen("gallery");pollPhone();setInterval(pollPhone,1500);
 }else{
   setScreen("login");
-  checkPhoneHealth().then(function(ok){
-    if(!ok)$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi. Check firewall port 3847.";
-  });
+  fetch("/api/health").then(function(r){setDots(r.ok?"ok":"bad");}).catch(function(){setDots("bad");$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";});
 }
 </script>
 </body>
