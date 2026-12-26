@@ -246,7 +246,7 @@ a{color:inherit;text-decoration:none}
       <div class="actions">
         <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
         <button id="topSelectBtn" class="btn ghost hide" type="button">Select</button>
-        <button id="topDelSelBtn" class="btn hide" type="button">Remove (0)</button>
+        <button id="topDelSelBtn" class="btn hide" type="button" title="Hides from FastShare only — files stay safe on your PC">Remove from App (0)</button>
         <button id="topSendBtn" class="btn primary hide" type="button">+ Send</button>
         <button id="topPhonesBtn" class="btn ghost hide" type="button">Phones</button>
       </div>
@@ -358,8 +358,8 @@ a{color:inherit;text-decoration:none}
       <span id="lbMeta" class="lb-meta"></span>
     </div>
     <div class="actions">
-      <button id="lbRemove" class="btn" type="button">Remove</button>
-      <button id="lbDelete" class="btn danger hide" type="button">Delete PC File</button>
+      <button id="lbRemove" class="btn" type="button" title="Hides from FastShare only — keeps the file safe on your PC and phone">Remove from App</button>
+      <button id="lbDelete" class="btn danger hide" type="button" title="Permanently deletes this file from your PC folder">Delete from Folder</button>
       <a id="lbDownload" class="btn" download>Download</a>
       <button id="lbClose" class="btn" type="button">Close</button>
     </div>
@@ -393,8 +393,8 @@ a{color:inherit;text-decoration:none}
 <div id="ctxMenu" class="ctx-menu hide">
   <button id="ctxOpen" class="ctx-item" type="button">Open</button>
   <a id="ctxDownload" class="ctx-item" download>Download</a>
-  <button id="ctxRemove" class="ctx-item" type="button">Remove from app</button>
-  <button id="ctxDelete" class="ctx-item danger" type="button">Delete from PC</button>
+  <button id="ctxRemove" class="ctx-item" type="button">Remove from App (keep file)</button>
+  <button id="ctxDelete" class="ctx-item danger" type="button">Delete from Folder</button>
 </div>
 
 <div id="toast" class="toast hide"></div>
@@ -537,7 +537,10 @@ function renderPCState(){
   var badge=$("navPhoneBadge");
   if(pending.length){badge.textContent=String(pending.length)+" new";badge.className="pill-num warn";}
   else{badge.textContent=String(devices.length);badge.className="pill-num";}
-  if(screen==="gallery")$("topSub").textContent=visibleItems.length+" item"+(visibleItems.length===1?"":"s");
+  if(screen==="gallery"){
+    var fn=storageDir?storageDir.replace(/\/+$/,"").split(/[\\/]/).pop():"";
+    $("topSub").textContent=visibleItems.length+" item"+(visibleItems.length===1?"":"s")+(fn?" · "+fn:"");
+  }
 
   if(pending.length){
     var p=pending[0];
@@ -575,7 +578,7 @@ function updateSelectButtons(){
   if(!isPC||screen!=="gallery"){show($("topSelectBtn"),false);show($("topDelSelBtn"),false);return;}
   $("topSelectBtn").textContent=selectMode?"Done":"Select";
   var n=selectedCount();
-  $("topDelSelBtn").textContent="Remove ("+n+")";
+  $("topDelSelBtn").textContent="Remove from App ("+n+")";
   show($("topDelSelBtn"),selectMode&&n>0);
 }
 function toggleSelectMode(){
@@ -614,7 +617,7 @@ async function hideIds(ids){
       if(r.ok){ok++;delete selectedIds[ids[i]];}
     }catch(e){}
   }
-  if(ok)toast("Removed "+ok+" from app (files kept safe)");
+  if(ok)toast("Removed "+ok+" from FastShare (files kept safe in folder)");
   if(isPC)await pollHost();else await pollPhone();
   updateSelectButtons();
   lastGallerySig="";renderGallery();
@@ -628,7 +631,7 @@ async function deleteIds(ids){
       if(r.ok){ok++;delete selectedIds[ids[i]];}
     }catch(e){}
   }
-  if(ok)toast("Deleted "+ok+" file"+(ok===1?"":"s")+" from PC");
+  if(ok)toast("Deleted "+ok+" file"+(ok===1?"":"s")+" from folder");
   await pollHost();
   updateSelectButtons();
   lastGallerySig="";renderGallery();
@@ -675,7 +678,8 @@ function renderGallery(){
   var sig=activeTab+"|"+filterDevice+"|"+(selectMode?"S":"N")+"|"+Object.keys(selectedIds).sort().join(",")+"|"+list.map(function(x){return x.id;}).join(",");
   if(sig===lastGallerySig)return;
   lastGallerySig=sig;
-  $("topSub").textContent=list.length+" item"+(list.length===1?"":"s");
+  var fn=(isPC&&storageDir)?storageDir.replace(/\/+$/,"").split(/[\\/]/).pop():"";
+  $("topSub").textContent=list.length+" item"+(list.length===1?"":"s")+(fn?" · "+fn:"");
   var root=$("galleryContent");
   if(!list.length&&!localUploads.length){
     root.innerHTML='<div class="empty-gallery"><div>No photos yet</div><button class="btn primary" id="emptySend" type="button">+ Send Photos</button></div>';
@@ -715,8 +719,8 @@ function openLightbox(idx){
   $("lbMeta").textContent=it.device_name+" · "+fmtSize(it.size_bytes)+" · "+it.date_day;
   $("lbDownload").href=fileUrl(it.id,true);
   $("lbDownload").setAttribute("download",it.filename);
-  $("lbRemove").textContent="Remove";
-  var delBtn=$("lbDelete");delBtn.textContent="Delete PC File";show(delBtn,isPC);
+  $("lbRemove").textContent="Remove from App";
+  var delBtn=$("lbDelete");delBtn.textContent="Delete from Folder";show(delBtn,isPC);
   show($("lbPrev"),visibleItems.length>1);show($("lbNext"),visibleItems.length>1);
   var body=$("lbMedia");body.innerHTML="";
   var url=fileUrl(it.id,false);
@@ -730,16 +734,16 @@ function stepLightbox(dir){if(lbIdx<0||visibleItems.length<2)return;openLightbox
 
 async function removeCurrent(){
   if(lbIdx<0)return;
-  if(!lbRemoveArmed){lbRemoveArmed=true;$("lbRemove").textContent="Confirm Remove";return;}
+  if(!lbRemoveArmed){lbRemoveArmed=true;$("lbRemove").textContent="Keep File & Remove";return;}
   var it=visibleItems[lbIdx];
   closeLightbox();
   await hideIds([it.id]);
 }
 async function deleteCurrent(){
   if(!isPC||lbIdx<0)return;
-  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Confirm Delete PC";return;}
+  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Delete Permanently";return;}
   var it=visibleItems[lbIdx];
-  await hostAction("/api/host/media/"+encodeURIComponent(it.id)+"/delete","Deleted from PC: "+it.filename);
+  await hostAction("/api/host/media/"+encodeURIComponent(it.id)+"/delete","Deleted from folder: "+it.filename);
   closeLightbox();lastGallerySig="";renderGallery();
 }
 
