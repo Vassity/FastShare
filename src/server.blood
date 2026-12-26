@@ -130,6 +130,9 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         b.add(http.Method.Post, "/api/host/devices/{id}/revoke", 10u32)?
         b.add(http.Method.Post, "/api/host/rotate", 11u32)?
         b.add(http.Method.Post, "/api/host/media/{id}/delete", 12u32)?
+        b.add(http.Method.Get, "/api/media/{id}/thumb", 13u32)?
+        b.add(http.Method.Post, "/api/media/{id}/thumb", 14u32)?
+        b.add(http.Method.Post, "/api/media/{id}/hide", 15u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -319,13 +322,15 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(200u16, "{\"ok\":true,\"pairing_url\":${FastShare.json_util.q(purl)}}")
             }
 
-            // POST /api/host/media/{id}/delete — PC-only delete (removes index entry + disk file)
+            // POST /api/host/media/{id}/delete — PC-only delete (removes index entry + disk file + thumb)
             if route == 12u32 {
                 let media_id = req.param(0u64) ?? ""
                 let removed = std.sync.Shared.with_mutex<SharedState, Option<FastShare.model.MediaItem>>(store, |mut st: SharedState| -> Option<FastShare.model.MediaItem> {
                     if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(item) {
                         let full = std.path.join(st.storage_dir, item.filename)
+                        let th = std.path.join(FastShare.store.thumbs_dir(st.storage_dir), "${item.id}.jpg")
                         let _ = std.sys.Fs.remove(full) catch { std.sys.IoError { .. } => () }
+                        let _ = std.sys.Fs.remove(th) catch { std.sys.IoError { .. } => () }
                         let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
                         st.last_event = "Deleted ${item.filename}"
                         return .Some(item)
@@ -460,8 +465,87 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             let r = http.Response.bytes(200u16, move file_bytes)
             let r = r.with_content_type(mime)
             let r = r.with_header("X-Content-Type-Options", "nosniff")
-            let r = r.with_header("Cache-Control", "private, max-age=3600")
+            let r = r.with_header("Cache-Control", "private, max-age=604800, immutable")
             return r.with_header("Content-Disposition", disp)
+        }
+
+        // GET /api/media/{id}/thumb — fast 320px cached thumbnail (falls back to original if absent)
+        if route == 13u32 {
+            let media_id = req.param(0u64) ?? ""
+            let lookup = std.sync.Shared.with_mutex<SharedState, Option<(str, str, str)>>(store, |mut st: SharedState| -> Option<(str, str, str)> {
+                if FastShare.store.find_by_id(st.index, media_id) is .Some(it) {
+                    let th = std.path.join(FastShare.store.thumbs_dir(st.storage_dir), "${it.id}.jpg")
+                    return .Some((th, std.path.join(st.storage_dir, it.filename), it.mime_type))
+                }
+                .None
+            })
+            let .Some((thumb_path, full_path, orig_mime)) = lookup else {
+                return json_res(404u16, "{\"error\":\"not_found\"}")
+            }
+            let th_bytes = std.sys.Fs.read(thumb_path) catch {
+                std.sys.IoError { .. } => Vec.new<u8>(),
+            }
+            if !th_bytes.is_empty() {
+                let r = http.Response.bytes(200u16, move th_bytes)
+                let r = r.with_content_type("image/jpeg")
+                let r = r.with_header("X-Content-Type-Options", "nosniff")
+                return r.with_header("Cache-Control", "private, max-age=604800, immutable")
+            }
+            let file_bytes = std.sys.Fs.read(full_path) catch {
+                std.sys.IoError { .. } => return json_res(404u16, "{\"error\":\"file_missing\"}"),
+            }
+            let r = http.Response.bytes(200u16, move file_bytes)
+            let r = r.with_content_type(orig_mime)
+            let r = r.with_header("X-Content-Type-Options", "nosniff")
+            return r.with_header("Cache-Control", "private, max-age=604800, immutable")
+        }
+
+        // POST /api/media/{id}/thumb — stores tiny JPEG/PNG/WEBP thumbnail (max 256 KB)
+        if route == 14u32 {
+            let media_id = req.param(0u64) ?? ""
+            let raw_bytes = req.body_bytes()
+            if raw_bytes.len == 0u64 || raw_bytes.len > 262144u64 {
+                return json_res(400u16, "{\"error\":\"invalid_thumb_size\"}")
+            }
+            let .Some(det) = FastShare.media.detect_media(raw_bytes) else {
+                return json_res(415u16, "{\"error\":\"unsupported_media_type\"}")
+            }
+            if det.kind != FastShare.model.MediaKind.Image {
+                return json_res(415u16, "{\"error\":\"thumb_must_be_image\"}")
+            }
+            let saved = std.sync.Shared.with_mutex<SharedState, bool>(store, |mut st: SharedState| -> bool {
+                if FastShare.store.find_by_id(st.index, media_id).is_none() {
+                    return false
+                }
+                let data_vec = Vec.with_capacity<u8>(raw_bytes.len)
+                for i in 0..raw_bytes.len { data_vec.push(raw_bytes[i]) }
+                let th_path = std.path.join(FastShare.store.thumbs_dir(st.storage_dir), "${media_id}.jpg")
+                try {
+                    FastShare.store.ensure_dirs(st.storage_dir)?
+                    FastShare.media.write_atomic(th_path, FastShare.store.tmp_dir(st.storage_dir), "th_${media_id}", data_vec)?
+                    true
+                } catch {
+                    std.sys.IoError { .. } => false,
+                }
+            })
+            if saved { return json_res(200u16, "{\"ok\":true}") }
+            return json_res(404u16, "{\"error\":\"not_found\"}")
+        }
+
+        // POST /api/media/{id}/hide — Removes from FastShare gallery ONLY (keeps file on PC & phone!)
+        if route == 15u32 {
+            let media_id = req.param(0u64) ?? ""
+            let removed = std.sync.Shared.with_mutex<SharedState, bool>(store, |mut st: SharedState| -> bool {
+                if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(item) {
+                    let _ = FastShare.store.add_hidden(st.storage_dir, item.sha256) catch { std.sys.IoError { .. } => () }
+                    let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
+                    st.last_event = "Removed from gallery: ${item.filename}"
+                    return true
+                }
+                false
+            })
+            if removed { return json_res(200u16, "{\"ok\":true,\"kept_on_disk\":true}") }
+            return json_res(404u16, "{\"error\":\"not_found\"}")
         }
 
         json_res(404u16, "{\"error\":\"not_found\"}")

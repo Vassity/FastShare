@@ -163,5 +163,13 @@ test "scan_existing_media indexes valid images and skips non-media/duplicates" {
         assert added == 1u64
         assert idx.items.len() == 1
         assert idx.items[0].filename == "real.jpg" || idx.items[0].filename == "dup.jpg"
+
+        // Hidden hash prevents re-adding removed-from-app photo while keeping file on disk
+        let h = idx.items[0].sha256.clone()
+        FastShare.store.add_hidden(base, h)?
+        assert FastShare.store.load_hidden(base).contains(h)
+        let idx2 = FastShare.model.empty_index()
+        let added2 = FastShare.store.scan_existing_media(base, mut idx2, "2026-12-25")
+        assert added2 == 0u64
     }
 }
