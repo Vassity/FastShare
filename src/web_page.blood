@@ -305,17 +305,17 @@ const QR=(function(){
       }
       up=!up;
     }
-    // Format info (mask 0)
+    // Format info (ECC-L, mask 0), ISO/IEC 18004 MSB (bit 14) -> LSB (bit 0)
     const f=formatBits(0);
-    for(let i=0;i<6;i++)set(8,i,(f>>i)&1,1);
-    set(8,7,(f>>6)&1,1);set(8,8,(f>>7)&1,1);set(7,8,(f>>8)&1,1);
-    for(let i=9;i<15;i++)set(14-i,8,(f>>i)&1,1);
-    for(let i=0;i<8;i++)set(n-1-i,8,(f>>i)&1,1);
-    for(let i=8;i<15;i++)set(8,n-15+i,(f>>i)&1,1);
+    const tl=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for(let i=0;i<15;i++)set(tl[i][0],tl[i][1],(f>>(14-i))&1,1);
+    for(let i=0;i<7;i++)set(n-1-i,8,(f>>(14-i))&1,1);
+    for(let i=7;i<15;i++)set(8,n-8+(i-7),(f>>(14-i))&1,1);
+    const q=4;
     let path="";
-    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(M[r][c]===1)path+=`M${c+2},${r+2}h1v1h-1z`;
-    const size=n+4;
-    return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#0f0f10"/></svg>`;
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(M[r][c]===1)path+=`M${c+q},${r+q}h1v1h-1z`;
+    const size=n+q*2;
+    return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
   };
 })();
 
