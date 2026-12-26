@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Stop sending photos to yourself on WhatsApp.</strong><br/>
+  <strong><a href="https://fastshare-vassity.vercel.app">fastshare-vassity.vercel.app</a></strong> · Stop sending photos to yourself on WhatsApp.<br/>
   A fast, minimalist, zero-cloud photo app built in <a href="https://github.com/anomalyco/blood">Blood</a> — connecting your iPhone, Android, and PC over your Home Wi-Fi in full original quality.
 </p>
 
