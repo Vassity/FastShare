@@ -1,149 +1,532 @@
 namespace FastShare.web_page
 
-/// Returns the self-contained, zero-CDN, zero-permission mobile web UI.
-/// Works on iPhone Safari, Android Chrome, iPad, and desktop browsers over Home Wi-Fi.
+/// Returns the ultra-minimalist, Orca-themed (matte dark grey/black) FastShare UI.
+/// Zero external CDNs, zero cloud, zero extra phone permissions.
+/// Two screens only: (1) Saved Phones / Scan QR login, (2) Photo Gallery.
 pub fn html() -> str {
-    r#"<!doctype html>
+    r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <meta name="referrer" content="no-referrer" />
-<title>FastShare — Home Wi-Fi Photo Sync</title>
+<title>FastShare</title>
 <style>
-:root{color-scheme:dark light;--bg:#0e1116;--card:#161b22;--line:#2b3240;--fg:#f4f7fb;--muted:#98a4b8;--accent:#2f81f7;--ok:#2ea043;--warn:#d29922;--bad:#f85149}
+:root{
+  --bg:#0f0f10;
+  --surface:#161618;
+  --elev:#1d1d20;
+  --hover:#26262a;
+  --line:#28282b;
+  --line-hi:#3b3b40;
+  --fg:#ececef;
+  --muted:#8a8a91;
+  --dim:#5a5a61;
+  --green:#4cc38a;
+  --amber:#e5b842;
+  --red:#e5534b;
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);padding:16px;max-width:720px;margin:0 auto}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
-h1{font-size:20px;margin:0;display:flex;align-items:center;gap:8px}
-.badge{font-size:11px;padding:3px 9px;border-radius:999px;background:#1f2a3d;color:#79b8ff;border:1px solid #2f4361;font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.muted{color:var(--muted);font-size:13px;line-height:1.45}
-.alert{border-color:#5a4419;background:#20190c;color:#f3cf7a;font-size:12.5px;padding:10px 12px;border-radius:10px;margin-bottom:14px}
-input[type=text]{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0e13;color:var(--fg);font-size:15px;margin:8px 0 12px}
-button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 16px;border-radius:11px;border:none;background:var(--accent);color:#fff;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
-button.secondary{background:#242b38;color:var(--fg);border:1px solid var(--line)}
-.pin{font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:14px 0;font-variant-numeric:tabular-nums;color:#79b8ff}
-.tabs{display:flex;gap:6px;margin-bottom:12px}
-.tab{flex:1;padding:9px 8px;border-radius:10px;border:1px solid var(--line);background:#121720;color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer}
-.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
-.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:#11161f}
-.item-name{font-size:14px;font-weight:600;word-break:break-all}
-.item-meta{font-size:12px;color:var(--muted)}
-.group-title{font-size:12px;font-weight:700;color:#79b8ff;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.5px}
-.status{font-size:13px;margin-top:10px;min-height:18px}
-.ok{color:#56d364}.bad{color:#ff7b72}
-.hide{display:none}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;padding:0}
+.hide{display:none!important}
+
+/* Top minimal chrome */
+.topbar{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:10;gap:12px}
+.brand{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:999px;background:var(--dim);flex-shrink:0}
+.dot.ok{background:var(--green)}
+.dot.wait{background:var(--amber)}
+.tabs{display:flex;align-items:center;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:2px}
+.tab{font-size:12px;font-weight:500;color:var(--muted);padding:5px 11px;border-radius:6px;transition:background .12s,color .12s}
+.tab:hover{color:var(--fg)}
+.tab.active{background:var(--hover);color:var(--fg)}
+.actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.btn{height:30px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);transition:background .12s,border-color .12s}
+.btn:hover{background:var(--hover);border-color:var(--line-hi)}
+.btn.primary{background:var(--fg);color:#0f0f10;border-color:var(--fg);font-weight:600}
+.btn.primary:hover{background:#d9d9de}
+.btn.danger{color:var(--red);border-color:#3a2323;background:#1a1313}
+.btn.danger:hover{background:#261717}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg);background:var(--surface)}
+
+/* Centered Connect / Login screen */
+.login-wrap{min-height:calc(100vh - 48px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 16px}
+.login-card{width:100%;max-width:640px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.login-grid{display:grid;grid-template-columns:1fr 1fr}
+@media(max-width:600px){.login-grid{grid-template-columns:1fr}}
+.pane{padding:24px}
+.pane + .pane{border-left:1px solid var(--line)}
+@media(max-width:600px){.pane + .pane{border-left:none;border-top:1px solid var(--line)}}
+.label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 14px}
+.heading{font-size:18px;font-weight:600;letter-spacing:-.02em;margin:0 0 6px}
+.sub{font-size:13px;color:var(--muted);line-height:1.45;margin:0}
+
+/* Saved phones list */
+.phone-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.phone-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--elev);transition:border-color .12s,background .12s;cursor:pointer}
+.phone-row:hover{background:var(--hover);border-color:var(--line-hi)}
+.phone-name{font-size:13.5px;font-weight:500;display:flex;align-items:center;gap:8px}
+.phone-meta{font-size:11.5px;color:var(--muted)}
+.phone-del{width:24px;height:24px;border-radius:6px;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;font-size:15px}
+.phone-del:hover{color:var(--red);background:#261717}
+.empty-phones{padding:18px 12px;border:1px dashed var(--line);border-radius:8px;text-align:center;color:var(--dim);font-size:12.5px;margin-top:12px}
+
+/* QR box */
+.qr-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+.qr-frame{background:#fff;padding:10px;border-radius:10px;width:196px;height:196px;display:flex;align-items:center;justify-content:center}
+.qr-frame svg{width:100%;height:100%;display:block;shape-rendering:crispEdges}
+.qr-url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr-actions{display:flex;gap:6px}
+
+/* Approval banner inside card */
+.approve-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:#1b1a16}
+.pin-inline{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;font-weight:700;letter-spacing:4px;color:var(--amber)}
+
+/* Phone pair input */
+.input{width:100%;height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:14px;outline:none;margin:14px 0 10px}
+.input:focus{border-color:var(--line-hi)}
+.pin-big{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:18px 0 8px;color:var(--fg)}
+.foot-note{margin-top:16px;font-size:11.5px;color:var(--dim);text-align:center}
+
+/* Pure minimalist Gallery */
+.gallery-wrap{padding:14px 16px 40px;max-width:1400px;margin:0 auto}
+.group-hdr{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+.group-hdr:first-child{margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px}
+@media(max-width:520px){.grid{grid-template-columns:repeat(3,1fr);gap:4px}}
+.tile{position:relative;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:var(--surface);border:1px solid var(--line);cursor:pointer;transition:border-color .12s}
+.tile:hover{border-color:var(--line-hi)}
+.tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block}
+.tile-tag{position:absolute;bottom:6px;right:6px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;background:rgba(15,15,16,.78);color:var(--fg);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(4px)}
+.tile-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;color:var(--muted);font-size:11px;word-break:break-all}
+.tile-ext{font-size:12px;font-weight:700;color:var(--fg);text-transform:uppercase;letter-spacing:.05em}
+.empty-gallery{min-height:calc(100vh - 140px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;font-size:13px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--elev);border:1px solid var(--line-hi);color:var(--fg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+
+/* Lightbox */
+.lightbox{position:fixed;inset:0;background:rgba(10,10,11,.96);z-index:40;display:flex;flex-direction:column}
+.lb-top{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line)}
+.lb-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-meta{font-size:11.5px;color:var(--muted);margin-left:10px}
+.lb-body{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden}
+.lb-body img,.lb-body video{max-width:100%;max-height:100%;border-radius:6px;object-fit:contain}
 </style>
 </head>
 <body>
-<header>
-  <h1>FastShare <span class="badge">Home Wi-Fi</span></h1>
-  <span id="conn" class="muted">Checking…</span>
+
+<header class="topbar">
+  <div class="brand">
+    <span id="statusDot" class="dot"></span>
+    <span>FastShare</span>
+  </div>
+  <div id="topTabs" class="tabs hide">
+    <button class="tab active" data-tab="order" type="button">Order</button>
+    <button class="tab" data-tab="date" type="button">Date</button>
+    <button class="tab" data-tab="device" type="button">Device</button>
+  </div>
+  <div class="actions">
+    <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
+    <button id="sendBtn" class="btn primary hide" type="button">+ Send</button>
+    <button id="connectNavBtn" class="btn ghost hide" type="button">Phones</button>
+  </div>
 </header>
 
-<div class="alert">
-  <strong>Home Wi-Fi only (v1):</strong> Photos stay strictly inside your home network — zero cloud, zero extra phone permissions. Browser mode always uses <strong>Copy &amp; Keep Both</strong>.
+<!-- PC Launch / Connect Screen -->
+<main id="pcLogin" class="login-wrap hide">
+  <div class="login-card">
+    <div id="approveBar" class="approve-bar hide">
+      <div>
+        <div style="font-size:13px;font-weight:600"><span id="pendName">iPhone</span> wants to connect</div>
+        <div class="sub">PIN <span id="pendPin" class="pin-inline">------</span></div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button id="approveBtn" class="btn primary" type="button">Approve</button>
+        <button id="rejectBtn" class="btn" type="button">Deny</button>
+      </div>
+    </div>
+    <div class="login-grid">
+      <section class="pane">
+        <div class="label">Saved Phones</div>
+        <div id="savedList" class="phone-list"></div>
+        <div style="margin-top:14px">
+          <button id="openGalleryBtn" class="btn" style="width:100%" type="button">Open Gallery</button>
+        </div>
+      </section>
+      <section class="pane">
+        <div class="label">Scan QR Code</div>
+        <div class="qr-wrap">
+          <div id="qrBox" class="qr-frame"></div>
+          <div id="qrUrl" class="qr-url"></div>
+          <div class="qr-actions">
+            <button id="copyUrlBtn" class="btn" type="button">Copy Link</button>
+            <button id="rotateBtn" class="btn ghost" type="button">Refresh QR</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="foot-note">Home Wi-Fi only · v1 · original quality</div>
+</main>
+
+<!-- Phone Pair Screen -->
+<main id="phoneLogin" class="login-wrap hide">
+  <div class="login-card" style="max-width:380px">
+    <div class="pane">
+      <div class="label">Home Wi-Fi</div>
+      <h1 class="heading">Connect to PC</h1>
+      <p class="sub">No extra permissions. Photos only.</p>
+      <div id="phoneForm">
+        <input id="devName" class="input" type="text" placeholder="My iPhone" maxlength="36" />
+        <button id="pairBtn" class="btn primary" style="width:100%;height:38px" type="button">Connect</button>
+      </div>
+      <div id="phonePinBox" class="hide">
+        <div id="phonePin" class="pin-big">------</div>
+        <p id="phoneWait" class="sub" style="text-align:center">Confirm on your PC</p>
+      </div>
+      <p id="phoneErr" class="sub" style="color:var(--red);margin-top:10px"></p>
+    </div>
+  </div>
+</main>
+
+<!-- Pure Minimalist Gallery -->
+<main id="galleryView" class="gallery-wrap hide">
+  <div id="galleryContent"></div>
+</main>
+
+<!-- Fullscreen Lightbox -->
+<div id="lightbox" class="lightbox hide">
+  <div class="lb-top">
+    <div style="display:flex;align-items:baseline;min-width:0">
+      <span id="lbName" class="lb-name"></span>
+      <span id="lbMeta" class="lb-meta"></span>
+    </div>
+    <div class="actions">
+      <a id="lbDownload" class="btn" download>Download</a>
+      <button id="lbClose" class="btn" type="button">Close</button>
+    </div>
+  </div>
+  <div id="lbBody" class="lb-body"></div>
 </div>
 
-<section id="pairView" class="card hide">
-  <h2 style="margin:0 0 6px;font-size:17px">Connect this phone to your PC</h2>
-  <p class="muted" style="margin:0">Enter a friendly name, then click <strong>Approve</strong> on your computer when the 6-digit PIN matches.</p>
-  <input id="devName" type="text" placeholder="e.g. My iPhone" maxlength="36" />
-  <button id="pairBtn" type="button">Request Connection</button>
-  <div id="pinBox" class="hide">
-    <p class="muted" style="text-align:center;margin:14px 0 0">Confirm this PIN on your PC:</p>
-    <div id="pinCode" class="pin">------</div>
-    <p id="pairWait" class="muted" style="text-align:center;margin:0">Waiting for PC approval…</p>
-  </div>
-  <div id="pairErr" class="status bad"></div>
-</section>
-
-<section id="appView" class="hide">
-  <div class="card">
-    <h2 style="margin:0 0 6px;font-size:17px">Send Photos &amp; Videos</h2>
-    <p class="muted" style="margin:0 0 12px">Uses your phone's built-in photo picker — FastShare never requests camera, mic, contacts, or location access.</p>
-    <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
-    <button id="sendBtn" type="button">Choose Photos from Gallery</button>
-    <div id="uploadStatus" class="status muted"></div>
-  </div>
-
-  <div class="card">
-    <div class="tabs">
-      <button class="tab active" data-tab="order" type="button">Transfer Order</button>
-      <button class="tab" data-tab="date" type="button">By Date</button>
-      <button class="tab" data-tab="device" type="button">Device / Type</button>
-    </div>
-    <div id="gallery"><p class="muted">No photos transferred yet.</p></div>
-    <button id="disconnectBtn" class="secondary" type="button" style="margin-top:10px">Unpair this Browser</button>
-  </div>
-</section>
+<div id="toast" class="toast hide"></div>
 
 <script>
-const KEY_STORE="fastshare_device_key";
-const pairHash=(location.hash||"").match(/pair=([a-fA-F0-9]+)/);
-let deviceKey=localStorage.getItem(KEY_STORE)||"";
+// === Minimal pure-JS QR Code SVG encoder (Byte mode, Versions 1-4, ECC-L, mask 0) ===
+const QR=(function(){
+  const CAP=[0,17,32,53,78];
+  const EC=[0,7,10,15,20];
+  const TOTAL=[0,26,44,70,100];
+  const DATA_CW=[0,19,34,55,80];
+  const ALIGN=[[],[],[6,18],[6,22],[6,26]];
+  const EXP=new Uint8Array(512),LOG=new Uint8Array(256);
+  let x=1;for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}
+  for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+  function mul(a,b){return a&&b?EXP[LOG[a]+LOG[b]]:0;}
+  function rsGen(deg){
+    let p=[1];
+    for(let i=0;i<deg;i++){
+      const q=[1,EXP[i]],r=new Array(p.length+1).fill(0);
+      for(let a=0;a<p.length;a++)for(let b=0;b<q.length;b++)r[a+b]^=mul(p[a],q[b]);
+      p=r;
+    }
+    return p;
+  }
+  function rsRem(data,deg){
+    const g=rsGen(deg),r=data.slice().concat(new Array(deg).fill(0));
+    for(let i=0;i<data.length;i++){
+      const c=r[i];if(!c)continue;
+      for(let j=0;j<g.length;j++)r[i+j]^=mul(g[j],c);
+    }
+    return r.slice(data.length);
+  }
+  function formatBits(mask){
+    // ECC L = 01, mask = 3-bit
+    let d=(1<<3)|mask;
+    let rem=d<<10;
+    const poly=0x537;
+    for(let i=14;i>=10;i--)if((rem>>i)&1)rem^=poly<<(i-10);
+    return ((d<<10)|rem)^0x5412;
+  }
+  return function svg(text){
+    const bytes=Array.from(new TextEncoder().encode(text));
+    let v=1;while(v<=4&&bytes.length>CAP[v])v++;
+    if(v>4)return '<div style="color:#111;font-size:11px;padding:8px">URL too long</div>';
+    const bits=[];
+    const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>i)&1);};
+    push(0b0100,4);push(bytes.length,8);
+    for(const b of bytes)push(b,8);
+    const maxBits=DATA_CW[v]*8;
+    for(let i=0;i<4&&bits.length<maxBits;i++)bits.push(0);
+    while(bits.length%8)bits.push(0);
+    const cw=[];for(let i=0;i<bits.length;i+=8){let val=0;for(let j=0;j<8;j++)val=(val<<1)|bits[i+j];cw.push(val);}
+    let pad=0;while(cw.length<DATA_CW[v]){cw.push(pad?0x11:0xec);pad^=1;}
+    const all=cw.concat(rsRem(cw,EC[v]));
+    const n=17+4*v;
+    const M=Array.from({length:n},()=>new Int8Array(n).fill(-1));
+    const R=Array.from({length:n},()=>new Uint8Array(n));
+    const set=(r,c,val,res=1)=>{if(r>=0&&c>=0&&r<n&&c<n){M[r][c]=val;if(res)R[r][c]=1;}};
+    const finder=(r0,c0)=>{
+      for(let r=-1;r<=7;r++)for(let c=-1;c<=7;c++){
+        const inside=r>=0&&r<=6&&c>=0&&c<=6;
+        const black=inside&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4));
+        set(r0+r,c0+c,black?1:0,1);
+      }
+    };
+    finder(0,0);finder(0,n-7);finder(n-7,0);
+    for(let i=8;i<n-8;i++){set(6,i,i%2===0?1:0,1);set(i,6,i%2===0?1:0,1);}
+    const ap=ALIGN[v];
+    if(ap.length){
+      const ar=ap[ap.length-1],ac=ap[ap.length-1];
+      for(let r=-2;r<=2;r++)for(let c=-2;c<=2;c++){
+        const b=Math.max(Math.abs(r),Math.abs(c))!==1;
+        set(ar+r,ac+c,b?1:0,1);
+      }
+    }
+    set(4*v+9,8,1,1); // dark module
+    // Reserve format areas
+    for(let i=0;i<=8;i++){if(!R[8][i])set(8,i,0,1);if(!R[i][8])set(i,8,0,1);}
+    for(let i=0;i<8;i++){if(!R[8][n-1-i])set(8,n-1-i,0,1);if(!R[n-1-i][8])set(n-1-i,8,0,1);}
+    // Place data bits (zigzag)
+    const db=[];for(const b of all)for(let i=7;i>=0;i--)db.push((b>>i)&1);
+    let idx=0,up=true;
+    for(let c=n-1;c>=1;c-=2){
+      if(c===6)c--;
+      for(let s=0;s<n;s++){
+        const r=up?n-1-s:s;
+        for(let dc=0;dc<2;dc++){
+          const cc=c-dc;
+          if(!R[r][cc]){
+            const bit=idx<db.length?db[idx++]:0;
+            M[r][cc]=bit^(((r+cc)%2===0)?1:0);
+          }
+        }
+      }
+      up=!up;
+    }
+    // Format info (mask 0)
+    const f=formatBits(0);
+    for(let i=0;i<6;i++)set(8,i,(f>>i)&1,1);
+    set(8,7,(f>>6)&1,1);set(8,8,(f>>7)&1,1);set(7,8,(f>>8)&1,1);
+    for(let i=9;i<15;i++)set(14-i,8,(f>>i)&1,1);
+    for(let i=0;i<8;i++)set(n-1-i,8,(f>>i)&1,1);
+    for(let i=8;i<15;i++)set(8,n-15+i,(f>>i)&1,1);
+    let path="";
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(M[r][c]===1)path+=`M${c+2},${r+2}h1v1h-1z`;
+    const size=n+4;
+    return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#0f0f10"/></svg>`;
+  };
+})();
+
+// === FastShare Client State ===
+const KEY_PHONE="fastshare_device_key";
+const KEY_HOST="fastshare_host_key";
+const hash=location.hash||"";
+const hostMatch=hash.match(/host=([a-fA-F0-9]+)/);
+const pairMatch=hash.match(/pair=([a-fA-F0-9]+)/);
+
+let hostKey=hostMatch?hostMatch[1]:(sessionStorage.getItem(KEY_HOST)||"");
+if(hostMatch){sessionStorage.setItem(KEY_HOST,hostKey);history.replaceState(null,"","/");}
+let phoneKey=localStorage.getItem(KEY_PHONE)||"";
+let isPC=!!hostKey;
+let screen="login"; // "login" | "gallery"
 let activeTab="order";
+let filterDevice="";
 let items=[];
+let devices=[];
+let pending=[];
+let pairingUrl="";
+let lastRenderedQr="";
+let toastTimer=null;
 
 function $(id){return document.getElementById(id)}
-function fmtSize(b){if(b<1024)return b+" B";const k=b/1024;if(k<1024)return Math.round(k)+" KB";return (k/1024).toFixed(1)+" MB"}
 function show(el,on){el.classList.toggle("hide",!on)}
+function fmtSize(b){if(b<1024)return b+" B";const k=b/1024;if(k<1024)return Math.round(k)+" KB";return (k/1024).toFixed(1)+" MB"}
+function toast(msg){
+  const el=$("toast");el.textContent=msg;show(el,true);
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>show(el,false),2600);
+}
+function fileUrl(id){
+  if(isPC)return `/api/media/${encodeURIComponent(id)}/file?h=${encodeURIComponent(hostKey)}`;
+  return `/api/media/${encodeURIComponent(id)}/file?k=${encodeURIComponent(phoneKey)}`;
+}
+function setScreen(next){
+  screen=next;
+  const g=next==="gallery";
+  show($("pcLogin"),!g&&isPC);
+  show($("phoneLogin"),!g&&!isPC);
+  show($("galleryView"),g);
+  show($("topTabs"),g);
+  show($("sendBtn"),g);
+  show($("connectNavBtn"),g&&isPC);
+  if(g)renderGallery();
+}
 
-async function checkHealth(){
-  try{
-    const r=await fetch("/api/health");
-    if(r.ok){$("conn").textContent="Connected to PC"}
-    else{$("conn").textContent="Offline"}
-  }catch{$("conn").textContent="PC unreachable"}
+function renderPCState(){
+  // Dot status
+  const dot=$("statusDot");
+  dot.className="dot"+(pending.length?" wait":(devices.length?" ok":""));
+
+  // Pending approval
+  if(pending.length){
+    const p=pending[0];
+    $("pendName").textContent=p.device_name;
+    $("pendPin").textContent=p.pin;
+    $("approveBtn").onclick=()=>hostAction(`/api/host/pair/${encodeURIComponent(p.id)}/approve`,`Connected ${p.device_name}`);
+    $("rejectBtn").onclick=()=>hostAction(`/api/host/pair/${encodeURIComponent(p.id)}/reject`,"Denied request");
+    show($("approveBar"),true);
+  }else{
+    show($("approveBar"),false);
+  }
+
+  // Saved phones
+  const list=$("savedList");
+  if(!devices.length){
+    list.innerHTML='<div class="empty-phones">No saved phones yet.<br/>Scan the QR code to pair.</div>';
+  }else{
+    list.innerHTML="";
+    for(const d of devices){
+      const row=document.createElement("div");
+      row.className="phone-row";
+      const count=items.filter(it=>it.device_id===d.id).length;
+      row.innerHTML=`<div><div class="phone-name"><span class="dot ok"></span>${escapeHtml(d.name)}</div><div class="phone-meta">${count} item${count===1?"":"s"}</div></div>`;
+      const del=document.createElement("button");
+      del.className="phone-del";del.title="Disconnect";del.textContent="×";
+      del.onclick=e=>{e.stopPropagation();hostAction(`/api/host/devices/${encodeURIComponent(d.id)}/revoke`,`Disconnected ${d.name}`);};
+      row.appendChild(del);
+      row.onclick=()=>{filterDevice=d.id;setScreen("gallery");};
+      list.appendChild(row);
+    }
+  }
+
+  // QR code (only re-render when URL rotates)
+  if(pairingUrl&&pairingUrl!==lastRenderedQr){
+    lastRenderedQr=pairingUrl;
+    $("qrBox").innerHTML=QR(pairingUrl);
+    $("qrUrl").textContent=pairingUrl;
+  }
+}
+
+function escapeHtml(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function tileNode(it){
+  const tile=document.createElement("div");
+  tile.className="tile";
+  const url=fileUrl(it.id);
+  const canInline=["jpg","jpeg","png","gif","webp","avif"].includes((it.ext||"").toLowerCase());
+  if(it.kind_label==="video"){
+    const v=document.createElement("video");
+    v.src=url;v.muted=true;v.playsInline=true;v.preload="metadata";
+    tile.appendChild(v);
+    const tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";
+    tile.appendChild(tag);
+  }else if(canInline){
+    const img=document.createElement("img");
+    img.src=url;img.loading="lazy";img.alt=it.filename;
+    tile.appendChild(img);
+  }else{
+    const fb=document.createElement("div");fb.className="tile-fallback";
+    fb.innerHTML=`<div class="tile-ext">${escapeHtml(it.ext||"FILE")}</div><div>${escapeHtml(it.filename)}</div>`;
+    tile.appendChild(fb);
+  }
+  tile.onclick=()=>openLightbox(it);
+  return tile;
 }
 
 function renderGallery(){
-  const root=$("gallery");
-  if(!items.length){root.innerHTML='<p class="muted">No photos transferred yet.</p>';return}
-  const list=[...items].reverse();
-  const rowHtml=it=>`<div class="item"><div><div class="item-name">${it.filename}</div><div class="item-meta">${it.device_name} • ${it.kind_label} • ${fmtSize(it.size_bytes)} • ${it.date_day}</div></div></div>`;
+  const root=$("galleryContent");
+  let list=[...items].reverse();
+  if(filterDevice)list=list.filter(it=>it.device_id===filterDevice);
+  if(!list.length){
+    root.innerHTML='<div class="empty-gallery"><div>No photos yet</div><button class="btn primary" id="emptySend" type="button">+ Send Photos</button></div>';
+    $("emptySend").onclick=()=>$("picker").click();
+    return;
+  }
+  root.innerHTML="";
   if(activeTab==="order"){
-    root.innerHTML=list.map(rowHtml).join("");
+    const g=document.createElement("div");g.className="grid";
+    for(const it of list)g.appendChild(tileNode(it));
+    root.appendChild(g);
     return;
   }
   const groups=new Map();
   for(const it of list){
-    const key=activeTab==="date"?it.date_day:`${it.device_name} • ${it.kind_label==="video"?"Videos":"Photos"}`;
+    const key=activeTab==="date"?it.date_day:`${it.device_name} · ${it.kind_label==="video"?"Videos":"Photos"}`;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(it);
   }
-  let html="";
   for(const [k,arr] of groups.entries()){
-    html+=`<div class="group-title">${k} (${arr.length})</div>`+arr.map(rowHtml).join("");
+    const h=document.createElement("div");h.className="group-hdr";
+    h.textContent=`${k} (${arr.length})`;
+    root.appendChild(h);
+    const g=document.createElement("div");g.className="grid";
+    for(const it of arr)g.appendChild(tileNode(it));
+    root.appendChild(g);
   }
-  root.innerHTML=html;
 }
 
-async function refreshMedia(){
-  if(!deviceKey)return;
+function openLightbox(it){
+  const url=fileUrl(it.id);
+  $("lbName").textContent=it.filename;
+  $("lbMeta").textContent=`${it.device_name} · ${fmtSize(it.size_bytes)} · ${it.date_day}`;
+  $("lbDownload").href=url;$("lbDownload").download=it.filename;
+  const body=$("lbBody");body.innerHTML="";
+  if(it.kind_label==="video"){
+    const v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;
+    body.appendChild(v);
+  }else{
+    const img=document.createElement("img");img.src=url;img.alt=it.filename;
+    body.appendChild(img);
+  }
+  show($("lightbox"),true);
+}
+
+async function hostAction(url,msg){
   try{
-    const r=await fetch("/api/media",{headers:{"X-FastShare-Key":deviceKey}});
-    if(r.status===401){
-      localStorage.removeItem(KEY_STORE);deviceKey="";
-      show($("appView"),false);show($("pairView"),true);
-      $("pairErr").textContent="This device was disconnected on the PC.";
-      return;
-    }
-    const data=await r.json();
-    items=data.items||[];
-    renderGallery();
+    const r=await fetch(url,{method:"POST",headers:{"X-FastShare-Host":hostKey}});
+    if(r.ok){if(msg)toast(msg);await pollHost();}
+  }catch{toast("Connection error")}
+}
+
+async function pollHost(){
+  try{
+    const r=await fetch("/api/host/state",{headers:{"X-FastShare-Host":hostKey}});
+    if(!r.ok)return;
+    const d=await r.json();
+    const prevCount=items.length;
+    pairingUrl=d.pairing_url||pairingUrl;
+    devices=d.devices||[];
+    pending=d.pending||[];
+    items=d.items||[];
+    renderPCState();
+    if(screen==="gallery"&&items.length!==prevCount)renderGallery();
   }catch{}
 }
 
-async function startPair(){
-  $("pairErr").textContent="";
-  const token=pairHash?pairHash[1]:"";
-  if(!token){
-    $("pairErr").textContent="Please scan the QR code shown on your PC screen.";
-    return;
-  }
-  const name=$("devName").value.trim()||"My Phone";
+async function pollPhone(){
+  if(!phoneKey)return;
+  try{
+    const r=await fetch("/api/media",{headers:{"X-FastShare-Key":phoneKey}});
+    if(r.status===401){
+      localStorage.removeItem(KEY_PHONE);phoneKey="";
+      setScreen("login");$("phoneErr").textContent="Disconnected from PC.";
+      return;
+    }
+    const d=await r.json();
+    const prev=items.length;items=d.items||[];
+    $("statusDot").className="dot ok";
+    if(screen==="gallery"&&items.length!==prev)renderGallery();
+  }catch{}
+}
+
+async function startPhonePair(){
+  $("phoneErr").textContent="";
+  const token=pairMatch?pairMatch[1]:"";
+  if(!token){$("phoneErr").textContent="Scan the QR code shown on your PC.";return;}
+  const name=$("devName").value.trim()||"My iPhone";
   try{
     const r=await fetch("/api/pair/request",{
       method:"POST",
@@ -151,80 +534,77 @@ async function startPair(){
       body:JSON.stringify({token,device_name:name})
     });
     const d=await r.json();
-    if(!r.ok){$("pairErr").textContent=d.error||"Pairing failed";return}
-    show($("pinBox"),true);
-    $("pinCode").textContent=d.pin;
-    $("pairBtn").disabled=true;
-    pollPair(d.id);
-  }catch{$("pairErr").textContent="Could not reach PC on Home Wi-Fi."}
-}
-
-async function pollPair(id){
-  for(let i=0;i<180;i++){
-    await new Promise(res=>setTimeout(res,1000));
-    try{
-      const r=await fetch("/api/pair/status/"+encodeURIComponent(id));
-      const d=await r.json();
-      if(d.status==="approved"&&d.token){
-        deviceKey=d.token;
-        localStorage.setItem(KEY_STORE,deviceKey);
-        show($("pairView"),false);show($("appView"),true);
+    if(!r.ok){$("phoneErr").textContent="QR expired. Refresh QR on PC.";return;}
+    show($("phoneForm"),false);show($("phonePinBox"),true);
+    $("phonePin").textContent=d.pin;
+    $("statusDot").className="dot wait";
+    for(let i=0;i<240;i++){
+      await new Promise(res=>setTimeout(res,1000));
+      const sr=await fetch("/api/pair/status/"+encodeURIComponent(d.id));
+      const sd=await sr.json();
+      if(sd.status==="approved"&&sd.token){
+        phoneKey=sd.token;localStorage.setItem(KEY_PHONE,phoneKey);
         history.replaceState(null,"","/");
-        refreshMedia();
-        return;
+        await pollPhone();setScreen("gallery");return;
       }
-      if(d.status==="rejected"||d.status==="expired"){
-        $("pairWait").textContent="Request "+d.status+". Refresh QR and try again.";
-        $("pairBtn").disabled=false;
-        return;
+      if(sd.status==="rejected"||sd.status==="expired"){
+        $("phoneWait").textContent="Request "+sd.status+".";
+        show($("phoneForm"),true);return;
       }
-    }catch{}
-  }
+    }
+  }catch{$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";}
 }
 
 async function uploadFiles(files){
   if(!files||!files.length)return;
-  let ok=0,dup=0,fail=0;
+  let ok=0,dup=0,bad=0;
   for(let i=0;i<files.length;i++){
     const f=files[i];
-    $("uploadStatus").className="status muted";
-    $("uploadStatus").textContent=`Sending ${i+1}/${files.length}: ${f.name}…`;
+    toast(`Sending ${i+1}/${files.length}…`);
+    const headers={"X-Filename":encodeURIComponent(f.name||"photo"),"X-Transfer-Mode":"copy","Content-Type":f.type||"application/octet-stream"};
+    if(isPC)headers["X-FastShare-Host"]=hostKey;else headers["X-FastShare-Key"]=phoneKey;
     try{
-      const r=await fetch("/api/media",{
-        method:"POST",
-        headers:{
-          "X-FastShare-Key":deviceKey,
-          "X-Filename":encodeURIComponent(f.name||"photo"),
-          "X-Transfer-Mode":"copy",
-          "Content-Type":f.type||"application/octet-stream"
-        },
-        body:f
-      });
+      const r=await fetch("/api/media",{method:"POST",headers,body:f});
       const d=await r.json();
-      if(r.ok){if(d.duplicate)dup++;else ok++}
-      else fail++;
-    }catch{fail++}
+      if(r.ok){if(d.duplicate)dup++;else ok++;}else bad++;
+    }catch{bad++;}
   }
-  $("uploadStatus").className=fail?"status bad":"status ok";
-  $("uploadStatus").textContent=`Done: ${ok} saved, ${dup} already synced, ${fail} rejected.`;
   $("picker").value="";
-  refreshMedia();
+  toast(`${ok} saved${dup?`, ${dup} duplicate`:""}${bad?`, ${bad} rejected`:""}`);
+  if(isPC)await pollHost();else await pollPhone();
+  renderGallery();
 }
 
-$("pairBtn").onclick=startPair;
+// Bindings
+$("openGalleryBtn").onclick=()=>{filterDevice="";setScreen("gallery");};
+$("connectNavBtn").onclick=()=>{filterDevice="";setScreen("login");};
 $("sendBtn").onclick=()=>$("picker").click();
 $("picker").onchange=e=>uploadFiles(e.target.files);
-$("disconnectBtn").onclick=()=>{localStorage.removeItem(KEY_STORE);deviceKey="";location.reload()};
+$("copyUrlBtn").onclick=()=>{navigator.clipboard?.writeText(pairingUrl);toast("Link copied");};
+$("rotateBtn").onclick=()=>hostAction("/api/host/rotate","QR refreshed");
+$("pairBtn").onclick=startPhonePair;
+$("lbClose").onclick=()=>show($("lightbox"),false);
+$("lightbox").onclick=e=>{if(e.target===$("lightbox"))show($("lightbox"),false);};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")show($("lightbox"),false);});
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
   b.classList.add("active");activeTab=b.dataset.tab;renderGallery();
 });
 
-checkHealth();
-if(deviceKey){show($("appView"),true);refreshMedia();}
-else{show($("pairView"),true);}
+// Boot
+if(isPC){
+  setScreen("login");
+  pollHost();
+  setInterval(pollHost,1500);
+}else if(phoneKey){
+  setScreen("gallery");
+  pollPhone();
+  setInterval(pollPhone,2500);
+}else{
+  setScreen("login");
+}
 </script>
 </body>
 </html>
-"#
+"##
 }

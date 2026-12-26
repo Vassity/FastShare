@@ -1,12 +1,14 @@
 namespace fastshare
 
-/// Serves FastShare over Home Wi-Fi in headless mode (useful for CLI/NAS or smoke tests).
-pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, move idx: FastShare.model.IndexData) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.Stdio } {
-    let url = FastShare.config.pairing_url(cfg, qr_token)
+/// Serves FastShare over Home Wi-Fi in headless mode (also backs the PC desktop app window).
+pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.Stdio } {
+    let pair_url = FastShare.config.pairing_url(cfg, qr_token)
+    let pc_url = "http://127.0.0.1:${cfg.port}/#host=${host_key}"
     let _ = std.sys.Stdio.write_out("FastShare v${FastShare.config.APP_VERSION} (Home Wi-Fi only)\n") catch { std.sys.IoError { .. } => () }
     let _ = std.sys.Stdio.write_out("Storage: ${cfg.storage_dir}\n") catch { std.sys.IoError { .. } => () }
-    let _ = std.sys.Stdio.write_out("Phone pairing URL: ${url}\n") catch { std.sys.IoError { .. } => () }
-    let served = provide { FastShare.server.FastShareHttp(cfg, qr_token, move idx) } {
+    let _ = std.sys.Stdio.write_out("Phone pairing URL: ${pair_url}\n") catch { std.sys.IoError { .. } => () }
+    let _ = std.sys.Stdio.write_out("PC app URL: ${pc_url}\n") catch { std.sys.IoError { .. } => () }
+    let served = provide { FastShare.server.FastShareHttp(cfg, qr_token, host_key, move idx) } {
         try {
             http.serve_with(
                 cfg.port,
@@ -29,12 +31,13 @@ pub fn main() -> u8 {
         let _ = FastShare.store.ensure_dirs(cfg.storage_dir) catch { std.sys.IoError { .. } => () }
         let idx = FastShare.store.load_index(cfg.storage_dir)
         let qr_token = FastShare.auth.random_hex(12u64)
+        let host_key = FastShare.auth.random_hex(24u64)
 
         if args.contains("--headless") {
-            return run_headless(cfg, qr_token, move idx)
+            return run_headless(cfg, qr_token, host_key, move idx)
         }
 
-        // Launch the native Blood desktop window (non-technical user experience).
+        // Launch the native Blood desktop window (requires system wgpu-native v29).
         let state = FastShare.ui_app.initial_state(cfg, qr_token, move idx)
         provide { ui.WindowHost } {
             ui.app.run(

@@ -213,7 +213,7 @@ pub fn on(mut s: UiState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) needs { std.sy
             if idx < s.pending.len() {
                 let dev_id = FastShare.auth.random_hex(6u64)
                 let sess_tok = FastShare.auth.random_hex(24u64)
-                let now_ms = std.sys.Clock.now()
+                let now_ms = std.sys.Clock.now() / 1000000u64
                 if FastShare.auth.approve_request(mut s.pending[idx], dev_id, sess_tok, now_ms) is .Some(dev) {
                     s.status_line = "Approved ${dev.name}!"
                     s.index.devices.push(move dev)

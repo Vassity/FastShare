@@ -1,7 +1,8 @@
 BLOOD ?= $(HOME)/.blood/bin/blood
 BLOOD_CC := $(PWD)/scripts/blood-cc
+WGPU_CC := $(PWD)/scripts/wgpu-cc
 
-.PHONY: test check lint build run clean
+.PHONY: test check lint build build-gpu run clean
 
 check:
 	BLOOD_CC="$(BLOOD_CC)" $(BLOOD) check
@@ -14,10 +15,14 @@ lint:
 
 build:
 	mkdir -p dist
+	BLOOD_CC="$(WGPU_CC)" $(BLOOD) build fastshare.main -o dist/fastshare
+
+build-headless:
+	mkdir -p dist
 	BLOOD_CC="$(BLOOD_CC)" $(BLOOD) build fastshare.main -o dist/fastshare
 
 run:
-	BLOOD_CC="$(BLOOD_CC)" $(BLOOD) run
+	BLOOD_CC="$(WGPU_CC)" $(BLOOD) run
 
 clean:
 	rm -rf dist
