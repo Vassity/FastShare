@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="FastShare banner">
+  <defs>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141416"/>
+      <stop offset="100%" stop-color="#0d0d0e"/>
+    </linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#1e1e22" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="360" rx="20" fill="url(#canvas)" stroke="#28282c" stroke-width="2"/>
+  <rect width="1280" height="360" rx="20" fill="url(#grid)" opacity="0.7"/>
+
+  <!-- Icon -->
+  <g transform="translate(86,90) scale(0.3515625)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="#17171a" stroke="#323238" stroke-width="12"/>
+    <rect x="104" y="152" width="304" height="208" rx="34" fill="none" stroke="#ececef" stroke-width="24"/>
+    <circle cx="192" cy="226" r="22" fill="#ececef"/>
+    <path d="M132 332l74-78 58 58 48-50 68 70z" fill="#ececef"/>
+    <circle cx="386" cy="126" r="22" fill="#17171a"/>
+    <circle cx="386" cy="126" r="14" fill="#4cc38a"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="304" y="166" fill="#ececef" font-family="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,sans-serif" font-size="72" font-weight="700" letter-spacing="-2">FastShare</text>
+  <text x="306" y="216" fill="#8e8e96" font-family="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,sans-serif" font-size="26" font-weight="400">Move photos between phone &amp; PC over Home Wi-Fi — zero cloud, zero compression.</text>
+
+  <!-- Minimal Badges -->
+  <g transform="translate(306,250)">
+    <rect x="0" y="0" width="166" height="34" rx="17" fill="#1a1a1d" stroke="#303036"/>
+    <circle cx="20" cy="17" r="5" fill="#4cc38a"/>
+    <text x="34" y="22" fill="#d4d4d8" font-family="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Home Wi-Fi Only</text>
+
+    <rect x="178" y="0" width="142" height="34" rx="17" fill="#1a1a1d" stroke="#303036"/>
+    <text x="200" y="22" fill="#d4d4d8" font-family="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Built in Blood</text>
+
+    <rect x="332" y="0" width="154" height="34" rx="17" fill="#1a1a1d" stroke="#303036"/>
+    <text x="354" y="22" fill="#d4d4d8" font-family="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">Original Quality</text>
+
+    <rect x="498" y="0" width="184" height="34" rx="17" fill="#1a1a1d" stroke="#303036"/>
+    <text x="520" y="22" fill="#d4d4d8" font-family="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif" font-size="14" font-weight="600">iPhone · Android · PC</text>
+  </g>
+</svg>
