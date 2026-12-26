@@ -156,6 +156,22 @@ a{color:inherit;text-decoration:none}
 .lb-nav.next{right:14px}
 .lb-nav:hover{background:var(--hover)}
 
+/* Context menu (right-click delete/download on PC) */
+.ctx-menu{position:fixed;min-width:160px;background:var(--elev);border:1px solid var(--line-hi);border-radius:9px;padding:4px;z-index:80;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.ctx-item{width:100%;height:32px;padding:0 10px;border-radius:6px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;color:var(--fg);text-align:left}
+.ctx-item:hover{background:var(--hover)}
+.ctx-item.danger{color:var(--red)}
+.ctx-item.danger:hover{background:#261717}
+
+/* Multi-select tiles */
+.tile.selected{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg) inset}
+.tile-check{position:absolute;top:6px;left:6px;width:20px;height:20px;border-radius:999px;border:1.5px solid rgba(255,255,255,.7);background:rgba(15,15,16,.55);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#0f0f10}
+.tile.selected .tile-check{background:var(--fg);border-color:var(--fg)}
+
+/* Subtle phone Add-to-Home-Screen tip */
+.install-tip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--muted)}
+.install-tip strong{color:var(--fg);font-weight:600}
+
 /* Responsive mobile switch */
 @media(max-width:720px){
   .rail{display:none}
@@ -220,6 +236,8 @@ a{color:inherit;text-decoration:none}
       </div>
       <div class="actions">
         <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
+        <button id="topSelectBtn" class="btn ghost hide" type="button">Select</button>
+        <button id="topDelSelBtn" class="btn danger hide" type="button">Delete (0)</button>
         <button id="topSendBtn" class="btn primary hide" type="button">+ Send</button>
         <button id="topPhonesBtn" class="btn ghost hide" type="button">Phones</button>
       </div>
@@ -292,6 +310,10 @@ a{color:inherit;text-decoration:none}
 
       <!-- Pure Minimalist Gallery -->
       <main id="galleryView" class="gallery-pad hide">
+        <div id="installTip" class="install-tip hide">
+          <span id="installTipText">Tip: tap <strong>Share → Add to Home Screen</strong> to use FastShare like a native app.</span>
+          <button id="installTipClose" class="btn ghost" style="height:24px;padding:0 6px" type="button">×</button>
+        </div>
         <div id="uploadStrip" class="upload-strip hide">
           <span id="uploadLabel">Sending…</span>
           <div class="prog-track"><div id="uploadFill" class="prog-fill"></div></div>
@@ -337,6 +359,12 @@ a{color:inherit;text-decoration:none}
     <div id="lbMedia" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
     <button id="lbNext" class="lb-nav next" type="button" aria-label="Next">›</button>
   </div>
+</div>
+
+<div id="ctxMenu" class="ctx-menu hide">
+  <button id="ctxOpen" class="ctx-item" type="button">Open</button>
+  <a id="ctxDownload" class="ctx-item" download>Download</a>
+  <button id="ctxDelete" class="ctx-item danger" type="button">Delete</button>
 </div>
 
 <div id="toast" class="toast hide"></div>
@@ -422,7 +450,7 @@ if(hostMatch){safeSet(sessionStorage,KEY_HOST,hostKey);safeClearHash();}
 var phoneKey=safeGet(localStorage,KEY_PHONE);
 var isPC=!!hostKey,screen="login",activeTab="order",filterDevice="";
 var items=[],visibleItems=[],devices=[],pending=[],pairingUrl="",lastRenderedQr="",lastGallerySig="";
-var toastTimer=null,lbIdx=-1,lbDeleteArmed=false,localUploads=[];
+var toastTimer=null,lbIdx=-1,lbDeleteArmed=false,localUploads=[],selectMode=false,selectedIds={},ctxItem=null;
 
 function $(id){return document.getElementById(id);}
 function show(el,on){if(el)el.classList.toggle("hide",!on);}
@@ -443,6 +471,11 @@ function setScreen(next){
   show($("bottomBar"),g);
   show($("topSendBtn"),g);
   show($("topPhonesBtn"),g&&isPC);
+  show($("topSelectBtn"),g&&isPC);
+  if(!g||!isPC){selectMode=false;selectedIds={};show($("topDelSelBtn"),false);}
+  updateSelectButtons();
+  if(g&&!isPC)maybeShowInstallTip();
+  else show($("installTip"),false);
   if($("navGallery"))$("navGallery").classList.toggle("active",g);
   if($("navPhones"))$("navPhones").classList.toggle("active",!g);
   $("topTitle").textContent=g?(filterDevice?((devices.find(function(d){return d.id===filterDevice;})||{}).name||"Gallery"):"Gallery"):(isPC?"Connect Phone":"FastShare");
@@ -499,8 +532,59 @@ function renderPCState(){
   }
 }
 
+function selectedCount(){return Object.keys(selectedIds).length;}
+function updateSelectButtons(){
+  if(!isPC||screen!=="gallery"){show($("topSelectBtn"),false);show($("topDelSelBtn"),false);return;}
+  $("topSelectBtn").textContent=selectMode?"Done":"Select";
+  var n=selectedCount();
+  $("topDelSelBtn").textContent="Delete ("+n+")";
+  show($("topDelSelBtn"),selectMode&&n>0);
+}
+function toggleSelectMode(){
+  selectMode=!selectMode;
+  if(!selectMode)selectedIds={};
+  updateSelectButtons();
+  lastGallerySig="";renderGallery();
+}
+function maybeShowInstallTip(){
+  var standalone=(window.navigator&&window.navigator.standalone)||(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches);
+  if(standalone||safeGet(localStorage,"fastshare_hide_install_tip")==="1"){show($("installTip"),false);return;}
+  var isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+  $("installTipText").innerHTML=isIOS?'Use like an app: tap <strong>Share → Add to Home Screen</strong>.':'Use like an app: tap <strong>Menu (⋮) → Install app / Add to Home Screen</strong>.';
+  show($("installTip"),true);
+}
+function hideCtx(){show($("ctxMenu"),false);ctxItem=null;}
+function openCtx(e,it){
+  if(!isPC)return;
+  e.preventDefault();
+  ctxItem=it;
+  $("ctxDownload").href=fileUrl(it.id,true);
+  $("ctxDownload").setAttribute("download",it.filename);
+  var m=$("ctxMenu");
+  show(m,true);
+  var x=Math.min(e.clientX,window.innerWidth-176);
+  var y=Math.min(e.clientY,window.innerHeight-120);
+  m.style.left=Math.max(8,x)+"px";
+  m.style.top=Math.max(8,y)+"px";
+}
+async function deleteIds(ids){
+  if(!isPC||!ids.length)return;
+  var ok=0;
+  for(var i=0;i<ids.length;i++){
+    try{
+      var r=await fetch("/api/host/media/"+encodeURIComponent(ids[i])+"/delete",{method:"POST",headers:{"X-FastShare-Host":hostKey}});
+      if(r.ok){ok++;delete selectedIds[ids[i]];}
+    }catch(e){}
+  }
+  if(ok)toast("Deleted "+ok+" item"+(ok===1?"":"s"));
+  await pollHost();
+  updateSelectButtons();
+  lastGallerySig="";renderGallery();
+}
+
 function tileNode(it,idx){
-  var tile=document.createElement("div");tile.className="tile";
+  var isSel=!!selectedIds[it.id];
+  var tile=document.createElement("div");tile.className="tile"+(selectMode&&isSel?" selected":"");
   var url=fileUrl(it.id,false),ext=(it.ext||"").toLowerCase();
   var canInline=["jpg","jpeg","png","gif","webp","avif"].indexOf(ext)>=0;
   if(it.kind_label==="video"){
@@ -512,7 +596,21 @@ function tileNode(it,idx){
     var fb=document.createElement("div");fb.className="tile-fallback";
     fb.innerHTML='<div class="tile-ext">'+escapeHtml(ext||"FILE")+'</div><div>'+escapeHtml(it.filename)+'</div>';tile.appendChild(fb);
   }
-  tile.onclick=function(){openLightbox(idx);};
+  if(selectMode&&isPC){
+    var chk=document.createElement("div");chk.className="tile-check";chk.textContent=isSel?"✓":"";
+    tile.appendChild(chk);
+  }
+  tile.onclick=function(){
+    if(selectMode&&isPC){
+      if(selectedIds[it.id])delete selectedIds[it.id];
+      else selectedIds[it.id]=true;
+      updateSelectButtons();
+      lastGallerySig="";renderGallery();
+      return;
+    }
+    openLightbox(idx);
+  };
+  tile.oncontextmenu=function(e){openCtx(e,it);};
   return tile;
 }
 
@@ -520,7 +618,7 @@ function renderGallery(){
   var list=items.slice().reverse();
   if(filterDevice)list=list.filter(function(it){return it.device_id===filterDevice;});
   visibleItems=list;
-  var sig=activeTab+"|"+filterDevice+"|"+list.map(function(x){return x.id;}).join(",");
+  var sig=activeTab+"|"+filterDevice+"|"+(selectMode?"S":"N")+"|"+Object.keys(selectedIds).sort().join(",")+"|"+list.map(function(x){return x.id;}).join(",");
   if(sig===lastGallerySig)return;
   lastGallerySig=sig;
   $("topSub").textContent=list.length+" item"+(list.length===1?"":"s");
@@ -715,6 +813,12 @@ $("openGalleryBtn").onclick=function(){filterDevice="";setScreen("gallery");};
 $("navGallery").onclick=function(){filterDevice="";setScreen("gallery");};
 $("navPhones").onclick=function(){filterDevice="";setScreen("login");};
 $("topPhonesBtn").onclick=function(){filterDevice="";setScreen("login");};
+$("topSelectBtn").onclick=toggleSelectMode;
+$("topDelSelBtn").onclick=function(){deleteIds(Object.keys(selectedIds));};
+$("installTipClose").onclick=function(){safeSet(localStorage,"fastshare_hide_install_tip","1");show($("installTip"),false);};
+$("ctxOpen").onclick=function(){if(!ctxItem)return;var id=ctxItem.id;hideCtx();var i=visibleItems.findIndex(function(x){return x.id===id;});if(i>=0)openLightbox(i);};
+$("ctxDelete").onclick=function(){if(!ctxItem)return;var id=ctxItem.id;hideCtx();deleteIds([id]);};
+document.addEventListener("click",function(){hideCtx();});
 $("topSendBtn").onclick=function(){$("picker").click();};
 $("railSendBtn").onclick=function(){$("picker").click();};
 $("fabSendBtn").onclick=function(){$("picker").click();};
@@ -728,10 +832,11 @@ $("lbPrev").onclick=function(e){e.stopPropagation();stepLightbox(-1);};
 $("lbNext").onclick=function(e){e.stopPropagation();stepLightbox(1);};
 $("lightbox").onclick=function(e){if(e.target===$("lightbox")||e.target===$("lbMedia"))closeLightbox();};
 document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"){hideCtx();if(lbIdx>=0)closeLightbox();else if(selectMode)toggleSelectMode();return;}
   if(lbIdx<0)return;
-  if(e.key==="Escape")closeLightbox();
-  else if(e.key==="ArrowLeft")stepLightbox(-1);
+  if(e.key==="ArrowLeft")stepLightbox(-1);
   else if(e.key==="ArrowRight")stepLightbox(1);
+  else if((e.key==="Delete"||e.key==="Backspace")&&isPC)deleteCurrent();
 });
 document.querySelectorAll(".tab-btn").forEach(function(b){b.onclick=function(){setTab(b.dataset.tab);};});
 
