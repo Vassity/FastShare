@@ -123,7 +123,7 @@ fn append_items_json(mut out: std.bytes.Bytes, items: Vec<FastShare.model.MediaI
 }
 
 /// Embedded Blood HTTP layer providing all FastShare v1 endpoints over Home Wi-Fi.
-pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData): http.App needs { std.sys.Clock, std.sys.Fs, std.sys.Random } {
+pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData): http.App needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } {
     let store: std.sync.Shared<std.sync.Mutex<SharedState>> = new_state(cfg, qr_token, host_key, move idx)
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -143,6 +143,8 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         b.add(http.Method.Get, "/api/media/{id}/thumb", 13u32)?
         b.add(http.Method.Post, "/api/media/{id}/thumb", 14u32)?
         b.add(http.Method.Post, "/api/media/{id}/hide", 15u32)?
+        b.add(http.Method.Post, "/api/host/folder", 16u32)?
+        b.add(http.Method.Post, "/api/host/folder/pick", 17u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -259,7 +261,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         }
 
         // Host-only routes (/api/host/*) — require ephemeral PC host_key
-        if route >= 7u32 && route <= 12u32 {
+        if (route >= 7u32 && route <= 12u32) || route == 16u32 || route == 17u32 {
             let hk = extract_host_key(req)
             let is_host = std.sync.Shared.with_mutex<SharedState, bool>(store, |mut st: SharedState| -> bool {
                 !hk.is_empty() && FastShare.auth.ct_eq(st.host_key, hk)
@@ -358,6 +360,56 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                     "http://${st.lan_ip}:${st.port}/#pair=${st.qr_token}"
                 })
                 return json_res(200u16, "{\"ok\":true,\"pairing_url\":${FastShare.json_util.q(purl)}}")
+            }
+
+            // POST /api/host/folder — switch & persist user-chosen photo folder (preserves paired phones)
+            if route == 16u32 || route == 17u32 {
+                let target_dir = if route == 17u32 {
+                    let cur_dir = std.sync.Shared.with_mutex<SharedState, str>(store, |mut st: SharedState| -> str { st.storage_dir.clone() })
+                    FastShare.config.pick_folder_native(cur_dir)
+                } else {
+                    let cur = std.json.Cursor.new(req.body_bytes())
+                    (cur.field("path").as_str() catch { std.json.Bad { .. } => "" }).trim()
+                }
+                if target_dir.is_empty() {
+                    return json_res(200u16, "{\"ok\":false,\"cancelled\":true}")
+                }
+                if !FastShare.config.is_safe_folder_path(target_dir) {
+                    return json_res(400u16, "{\"error\":\"invalid_folder_path\"}")
+                }
+                let ok_dir = try {
+                    FastShare.store.ensure_dirs(target_dir)?
+                    true
+                } catch {
+                    std.sys.IoError { .. } => false,
+                }
+                if !ok_dir {
+                    return json_res(400u16, "{\"error\":\"folder_not_writable\"}")
+                }
+                let _ = FastShare.config.save_storage_dir(target_dir) catch { std.sys.IoError { .. } => () }
+                let new_idx = FastShare.store.load_index(target_dir)
+                let _ = FastShare.store.scan_existing_media(target_dir, mut new_idx, today_str)
+                let count = std.sync.Shared.with_mutex<SharedState, u64>(store, |mut st: SharedState| -> u64 {
+                    // Keep currently paired devices working seamlessly after switching folders
+                    for i in 0..st.index.devices.len() {
+                        let d = st.index.devices[i]
+                        if !d.revoked {
+                            let exists = false
+                            for j in 0..new_idx.devices.len() {
+                                if new_idx.devices[j].id == d.id { exists = true; break }
+                            }
+                            if !exists {
+                                new_idx.devices.push(d.clone())
+                            }
+                        }
+                    }
+                    st.storage_dir = target_dir.clone()
+                    st.index = move new_idx
+                    let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
+                    st.last_event = "Folder changed"
+                    st.index.items.len()
+                })
+                return json_res(200u16, "{\"ok\":true,\"storage_dir\":${FastShare.json_util.q(target_dir)},\"items_count\":${count}}")
             }
 
             // POST /api/host/media/{id}/delete — PC-only delete (removes index entry + disk file + thumb)

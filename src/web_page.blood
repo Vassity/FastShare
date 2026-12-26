@@ -172,6 +172,11 @@ a{color:inherit;text-decoration:none}
 .install-tip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--muted)}
 .install-tip strong{color:var(--fg);font-weight:600}
 
+/* Folder modal */
+.modal-back{position:fixed;inset:0;background:rgba(9,9,10,.78);z-index:85;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line-hi);border-radius:12px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.path-box{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;word-break:break-all;margin:8px 0 12px}
+
 /* Responsive mobile switch */
 @media(max-width:720px){
   .rail{display:none}
@@ -222,6 +227,10 @@ a{color:inherit;text-decoration:none}
     <div class="rail-spacer"></div>
     <div class="rail-foot">
       <button id="railSendBtn" class="btn primary" style="width:100%;height:34px" type="button">+ Send Photos</button>
+      <button id="railFolderBtn" class="btn ghost" style="width:100%;justify-content:space-between;padding:0 8px;height:28px;font-size:11.5px" type="button">
+        <span id="railFolderName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Pictures/FastShare</span>
+        <span style="color:var(--dim)">Folder</span>
+      </button>
       <div class="rail-meta"><span>Home Wi-Fi · v1</span><span id="railSize">0 B</span></div>
     </div>
   </aside>
@@ -362,6 +371,25 @@ a{color:inherit;text-decoration:none}
   </div>
 </div>
 
+<div id="folderModal" class="modal-back hide">
+  <div class="modal-card">
+    <div class="label" style="margin-bottom:6px">Save Location</div>
+    <h2 class="heading" style="font-size:16px">Choose Photo Folder</h2>
+    <p class="sub">All photos transferred to this PC are saved here in original quality.</p>
+    <div id="folderCurPath" class="path-box">—</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <button id="folderBrowseBtn" class="btn primary" style="flex:1;height:36px" type="button">Choose Folder…</button>
+      <button id="folderCloseBtn" class="btn" style="height:36px" type="button">Close</button>
+    </div>
+    <div class="label" style="margin:12px 0 4px">Or paste a folder path</div>
+    <div style="display:flex;gap:6px">
+      <input id="folderInput" class="input" style="margin:0;height:34px;font-size:12.5px" type="text" placeholder="/path/to/your/photos" />
+      <button id="folderSaveBtn" class="btn" style="height:34px" type="button">Save</button>
+    </div>
+    <p id="folderErr" class="sub" style="color:var(--red);margin-top:8px"></p>
+  </div>
+</div>
+
 <div id="ctxMenu" class="ctx-menu hide">
   <button id="ctxOpen" class="ctx-item" type="button">Open</button>
   <a id="ctxDownload" class="ctx-item" download>Download</a>
@@ -451,7 +479,7 @@ var hostKey=hostMatch?hostMatch[1]:safeGet(sessionStorage,KEY_HOST);
 if(hostMatch){safeSet(sessionStorage,KEY_HOST,hostKey);safeClearHash();}
 var phoneKey=safeGet(localStorage,KEY_PHONE);
 var isPC=!!hostKey,screen="login",activeTab="order",filterDevice="";
-var items=[],visibleItems=[],devices=[],pending=[],pairingUrl="",lastRenderedQr="",lastGallerySig="";
+var items=[],visibleItems=[],devices=[],pending=[],pairingUrl="",lastRenderedQr="",lastGallerySig="",storageDir="";
 var toastTimer=null,lbIdx=-1,lbDeleteArmed=false,lbRemoveArmed=false,localUploads=[],selectMode=false,selectedIds={},ctxItem=null,localThumbCache={};
 
 function $(id){return document.getElementById(id);}
@@ -500,6 +528,12 @@ function renderPCState(){
   var totalBytes=0;for(var i=0;i<items.length;i++)totalBytes+=items[i].size_bytes||0;
   $("navCount").textContent=String(items.length);
   $("railSize").textContent=fmtSize(totalBytes);
+  if(storageDir){
+    var segs=storageDir.replace(/\/+$/,"").split(/[\\/]/);
+    $("railFolderName").textContent=segs[segs.length-1]||storageDir;
+    $("railFolderName").title=storageDir;
+    $("folderCurPath").textContent=storageDir;
+  }
   var badge=$("navPhoneBadge");
   if(pending.length){badge.textContent=String(pending.length)+" new";badge.className="pill-num warn";}
   else{badge.textContent=String(devices.length);badge.className="pill-num";}
@@ -725,7 +759,7 @@ async function pollHost(){
     if(!r.ok)return;
     showErr("");
     var d=await r.json();
-    pairingUrl=d.pairing_url||pairingUrl;devices=d.devices||[];pending=d.pending||[];items=d.items||[];
+    pairingUrl=d.pairing_url||pairingUrl;storageDir=d.storage_dir||storageDir;devices=d.devices||[];pending=d.pending||[];items=d.items||[];
     renderPCState();
     if(screen==="gallery")renderGallery();
   }catch(e){setDots("bad");}
@@ -879,6 +913,34 @@ async function uploadFiles(fileList){
 }
 
 // Bindings
+function openFolderModal(){
+  $("folderErr").textContent="";
+  $("folderCurPath").textContent=storageDir||"";
+  $("folderInput").value=storageDir||"";
+  show($("folderModal"),true);
+}
+async function applyFolderChange(url,bodyObj){
+  $("folderErr").textContent="";
+  try{
+    var opts={method:"POST",headers:{"X-FastShare-Host":hostKey}};
+    if(bodyObj){opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify(bodyObj);}
+    var r=await fetch(url,opts);
+    var d=await r.json();
+    if(!r.ok){$("folderErr").textContent=d.error||("HTTP "+r.status);return;}
+    if(d.cancelled)return;
+    storageDir=d.storage_dir||storageDir;
+    show($("folderModal"),false);
+    localThumbCache={};lastGallerySig="";
+    toast("Saving photos to "+storageDir);
+    await pollHost();
+    renderGallery();
+  }catch(e){$("folderErr").textContent="Could not change folder.";}
+}
+$("railFolderBtn").onclick=openFolderModal;
+$("folderCloseBtn").onclick=function(){show($("folderModal"),false);};
+$("folderModal").onclick=function(e){if(e.target===$("folderModal"))show($("folderModal"),false);};
+$("folderBrowseBtn").onclick=function(){applyFolderChange("/api/host/folder/pick",null);};
+$("folderSaveBtn").onclick=function(){var p=($("folderInput").value||"").trim();if(!p){$("folderErr").textContent="Enter a valid folder path.";return;}applyFolderChange("/api/host/folder",{path:p});};
 $("openGalleryBtn").onclick=function(){filterDevice="";setScreen("gallery");};
 $("navGallery").onclick=function(){filterDevice="";setScreen("gallery");};
 $("navPhones").onclick=function(){filterDevice="";setScreen("login");};

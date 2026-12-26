@@ -1,7 +1,7 @@
 namespace fastshare
 
 /// Serves FastShare over Home Wi-Fi in headless mode (also backs the PC desktop app window).
-pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.Stdio } {
+pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     let pair_url = FastShare.config.pairing_url(cfg, qr_token)
     let pc_url = "http://127.0.0.1:${cfg.port}/#host=${host_key}"
     let _ = std.sys.Stdio.write_out("FastShare v${FastShare.config.APP_VERSION} (Home Wi-Fi only)\n") catch { std.sys.IoError { .. } => () }

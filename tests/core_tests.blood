@@ -173,3 +173,12 @@ test "scan_existing_media indexes valid images and skips non-media/duplicates" {
         assert added2 == 0u64
     }
 }
+
+test "is_safe_folder_path accepts normal paths and blocks traversal/injection" {
+    assert FastShare.config.is_safe_folder_path("/home/alice/Pictures/FastShare")
+    assert FastShare.config.is_safe_folder_path("C:\\Users\\Alice\\Pictures\\FastShare")
+    assert !FastShare.config.is_safe_folder_path("")
+    assert !FastShare.config.is_safe_folder_path("/tmp/../etc")
+    assert !FastShare.config.is_safe_folder_path("/tmp/bad$(whoami)")
+    assert !FastShare.config.is_safe_folder_path("/tmp/bad\"quote")
+}
