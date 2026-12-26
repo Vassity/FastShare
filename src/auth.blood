@@ -24,18 +24,18 @@ pub fn bytes_to_hex(raw: [u8]) -> str {
     out.to_str() catch { std.Malformed { .. } => "" }
 }
 
-/// Generates a random lowercase hex token with `n_bytes` of entropy.
+/// Generates a random lowercase hex token with `n_bytes` of entropy (fails closed to `""` on RNG error).
 pub fn random_hex(n_bytes: u64) -> str needs { std.sys.Random } {
     let raw = std.sys.Random.bytes(n_bytes) catch {
-        std.os.Errno { .. } => return "0000000000000000",
+        std.os.Errno { .. } => return "",
     }
     bytes_to_hex(raw.view_of())
 }
 
-/// Generates a random 6-digit pairing PIN (000000..999999).
+/// Generates a random 6-digit pairing PIN (000000..999999; fails closed to `""` on RNG error).
 pub fn random_pin() -> str needs { std.sys.Random } {
     let raw = std.sys.Random.bytes(4u64) catch {
-        std.os.Errno { .. } => return "482910",
+        std.os.Errno { .. } => return "",
     }
     let val: u64 = raw[0].to_u64() |
                    (raw[1].to_u64() << 8u64) |
@@ -48,7 +48,7 @@ pub fn random_pin() -> str needs { std.sys.Random } {
         out.push_byte(48) // '0'
     }
     out.push_str(s)
-    out.to_str() catch { std.Malformed { .. } => "482910" }
+    out.to_str() catch { std.Malformed { .. } => "" }
 }
 
 /// Sanitizes a phone/device display name sent during pairing.
@@ -80,6 +80,9 @@ pub fn create_pair_request(
     pin: str,
     now_ms: u64,
 ) -> Option<FastShare.model.PairRequest> {
+    if expected_qr_token.is_empty() || supplied_qr_token.is_empty() || req_id.is_empty() || pin.is_empty() {
+        return .None
+    }
     if !ct_eq(expected_qr_token, supplied_qr_token) {
         return .None
     }

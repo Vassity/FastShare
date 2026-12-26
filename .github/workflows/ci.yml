@@ -17,6 +17,8 @@ jobs:
           sh install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Typecheck & Test
+        env:
+          BLOOD_TOOLCHAIN: local
         run: |
           make check
           make test

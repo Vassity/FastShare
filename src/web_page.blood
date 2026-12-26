@@ -604,7 +604,9 @@ function tileNode(it,idx){
   var isSel=!!selectedIds[it.id];
   var tile=document.createElement("div");tile.className="tile"+(selectMode&&isSel?" selected":"");
   var url=thumbUrl(it.id),ext=(it.ext||"").toLowerCase();
-  var canInline=["jpg","jpeg","png","gif","webp","avif"].indexOf(ext)>=0;
+  var isSafari=/^((?!chrome|android).)*safari/i.test(navigator.userAgent||"")||/iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+  var inlineExts=isSafari?["jpg","jpeg","png","gif","webp","avif","heic","heif"]:["jpg","jpeg","png","gif","webp","avif"];
+  var canInline=inlineExts.indexOf(ext)>=0;
   if(it.kind_label==="video"){
     var v=document.createElement("video");v.src=fileUrl(it.id,false);v.muted=true;v.playsInline=true;v.preload="metadata";tile.appendChild(v);
     var tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";tile.appendChild(tag);

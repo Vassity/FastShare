@@ -100,7 +100,17 @@ fn json_pending(p: FastShare.model.PairRequest) -> str {
 }
 
 fn decode_pct_simple(s: str) -> str {
-    s.replace("%20", " ").replace("%2F", "_").replace("%2f", "_").replace("%5C", "_").replace("%5c", "_")
+    s.replace("%20", " ")
+     .replace("%28", "(")
+     .replace("%29", ")")
+     .replace("%27", "'")
+     .replace("%2B", "+")
+     .replace("%2b", "+")
+     .replace("%26", "&")
+     .replace("%2F", "_")
+     .replace("%2f", "_")
+     .replace("%5C", "_")
+     .replace("%5c", "_")
 }
 
 fn append_items_json(mut out: std.bytes.Bytes, items: Vec<FastShare.model.MediaItem>) {
@@ -163,8 +173,32 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             let dev_name = cur.field("device_name").as_str() catch { std.json.Bad { .. } => "My Phone" }
             let req_id = FastShare.auth.random_hex(8u64)
             let pin = FastShare.auth.random_pin()
+            if req_id.is_empty() || pin.is_empty() {
+                return json_res(500u16, "{\"error\":\"rng_unavailable\"}")
+            }
 
-            let created = std.sync.Shared.with_mutex<SharedState, Option<FastShare.model.PairRequest>>(store, |mut st: SharedState| -> Option<FastShare.model.PairRequest> {
+            let created = std.sync.Shared.with_mutex<SharedState, (Option<FastShare.model.PairRequest>, bool)>(store, |mut st: SharedState| -> (Option<FastShare.model.PairRequest>, bool) {
+                // Prune expired or already-handled requests to keep memory flat
+                let active = Vec.new<FastShare.model.PairRequest>()
+                for i in 0..st.pending.len() {
+                    let p = st.pending[i]
+                    if now_ms <= p.expires_at_ms && !p.rejected {
+                        active.push(p.clone())
+                    }
+                }
+                st.pending = move active
+
+                // Cap simultaneous pending pairing requests (prevents LAN memory spam)
+                let waiting_count: u64 = 0u64
+                for i in 0..st.pending.len() {
+                    if !st.pending[i].approved {
+                        waiting_count += 1u64
+                    }
+                }
+                if waiting_count >= 16u64 {
+                    return (.None, true)
+                }
+
                 let pr_opt = FastShare.auth.create_pair_request(st.qr_token, token, dev_name, req_id, pin, now_ms)
                 match pr_opt {
                     .Some(pr) => {
@@ -180,13 +214,17 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                         }
                         st.pending.push(move pr)
                         st.last_event = "Pairing request: ${copy.device_name} (${copy.pin})"
-                        .Some(copy)
+                        (.Some(copy), false)
                     },
-                    .None => .None,
+                    .None => (.None, false),
                 }
             })
 
-            match created {
+            let (pr_res, limited) = created
+            if limited {
+                return json_res(429u16, "{\"error\":\"too_many_requests\"}")
+            }
+            match pr_res {
                 .Some(pr) => {
                     return json_res(200u16, "{\"ok\":true,\"id\":${FastShare.json_util.q(pr.id)},\"pin\":${FastShare.json_util.q(pr.pin)},\"device_name\":${FastShare.json_util.q(pr.device_name)}}")
                 },
@@ -390,34 +428,49 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             let mode_str = if mode_hdr == "move" { "move" } else { "copy" }
             let hash = FastShare.media.sha256_hex(raw_bytes)
             let new_id = FastShare.auth.random_hex(8u64)
+            if new_id.is_empty() {
+                return json_res(500u16, "{\"error\":\"rng_unavailable\"}")
+            }
 
-            let res_json = std.sync.Shared.with_mutex<SharedState, str>(store, |mut st: SharedState| -> str {
+            // Phase 1 (short lock): size check, dedupe check, reserve unique filename + paths
+            let prep = std.sync.Shared.with_mutex<SharedState, str>(store, |mut st: SharedState| -> str {
                 if raw_bytes.len > st.max_upload_bytes {
                     return "413:{\"error\":\"file_too_large\"}"
                 }
                 if FastShare.store.find_by_sha256(st.index, hash) is .Some(existing) {
                     st.last_event = "Already synced: ${existing.filename}"
-                    return "200:{\"ok\":true,\"verified\":true,\"duplicate\":true,\"id\":${FastShare.json_util.q(existing.id)},\"filename\":${FastShare.json_util.q(existing.filename)},\"sha256\":${FastShare.json_util.q(existing.sha256)},\"size_bytes\":${existing.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}"
+                    return "DUP:{\"ok\":true,\"verified\":true,\"duplicate\":true,\"id\":${FastShare.json_util.q(existing.id)},\"filename\":${FastShare.json_util.q(existing.filename)},\"sha256\":${FastShare.json_util.q(existing.sha256)},\"size_bytes\":${existing.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}"
                 }
-
                 let safe_name = FastShare.media.sanitize_filename(raw_name, det.ext)
                 let final_name = FastShare.media.unique_filename(safe_name, FastShare.store.all_filenames(st.index))
-                let target_path = std.path.join(st.storage_dir, final_name)
-                let data_vec = Vec.with_capacity<u8>(raw_bytes.len)
-                for i in 0..raw_bytes.len {
-                    data_vec.push(raw_bytes[i])
-                }
-                let wrote = try {
-                    FastShare.store.ensure_dirs(st.storage_dir)?
-                    FastShare.media.write_atomic(target_path, FastShare.store.tmp_dir(st.storage_dir), new_id, data_vec)?
-                    true
-                } catch {
-                    std.sys.IoError { .. } => false,
-                }
-                if !wrote {
-                    return "500:{\"error\":\"disk_write_failed\"}"
-                }
+                "GO:${st.storage_dir}\n${final_name}"
+            })
+            if prep.starts_with("413:") { return json_res(413u16, prep[4..prep.len()].clone()) }
+            if prep.starts_with("DUP:") { return json_res(200u16, prep[4..prep.len()].clone()) }
+            let rest = prep[3..prep.len()].clone()
+            let parts = rest.split("\n")
+            let storage_dir = parts[0].clone()
+            let final_name = if parts.len() > 1u64 { parts[1].clone() } else { "photo.${det.ext}" }
+            let target_path = std.path.join(storage_dir, final_name)
 
+            // Phase 2 (UNLOCKED): copy bytes & atomic disk write in parallel across uploads!
+            let data_vec = Vec.with_capacity<u8>(raw_bytes.len)
+            for i in 0..raw_bytes.len {
+                data_vec.push(raw_bytes[i])
+            }
+            let wrote = try {
+                FastShare.store.ensure_dirs(storage_dir)?
+                FastShare.media.write_atomic(target_path, FastShare.store.tmp_dir(storage_dir), new_id, data_vec)?
+                true
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            if !wrote {
+                return json_res(500u16, "{\"error\":\"disk_write_failed\"}")
+            }
+
+            // Phase 3 (short lock): commit item to index
+            let res_json = std.sync.Shared.with_mutex<SharedState, str>(store, |mut st: SharedState| -> str {
                 let item = FastShare.model.MediaItem {
                     id: new_id.clone(),
                     order_seq: st.index.next_seq,
@@ -437,12 +490,9 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 st.index.items.push(item.clone())
                 let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
                 st.last_event = "Saved ${final_name}"
-                "200:{\"ok\":true,\"verified\":true,\"duplicate\":false,\"id\":${FastShare.json_util.q(item.id)},\"filename\":${FastShare.json_util.q(item.filename)},\"sha256\":${FastShare.json_util.q(item.sha256)},\"size_bytes\":${item.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}"
+                "{\"ok\":true,\"verified\":true,\"duplicate\":false,\"id\":${FastShare.json_util.q(item.id)},\"filename\":${FastShare.json_util.q(item.filename)},\"sha256\":${FastShare.json_util.q(item.sha256)},\"size_bytes\":${item.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}"
             })
-
-            if res_json.starts_with("413:") { return json_res(413u16, res_json[4..res_json.len()].clone()) }
-            if res_json.starts_with("500:") { return json_res(500u16, res_json[4..res_json.len()].clone()) }
-            return json_res(200u16, res_json[4..res_json.len()].clone())
+            return json_res(200u16, res_json)
         }
 
         // GET /api/media/{id}/file (serves real original photo/video bytes)

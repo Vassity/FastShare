@@ -85,6 +85,16 @@ pub fn detect_lan_ip() -> str needs { std.sys.Fs, std.sys.Process } {
             return p
         }
     }
+    // macOS fallback (Wi-Fi en0 / Ethernet en1)
+    run_shell("(ipconfig getifaddr en0 || ipconfig getifaddr en1) > ${tmp_ip} 2>/dev/null")
+    let mac_ip = (std.sys.Fs.read_text(tmp_ip) catch {
+        std.sys.IoError { .. } => "",
+        std.Malformed { .. } => "",
+    }).trim()
+    let _ = std.sys.Fs.remove(tmp_ip) catch { std.sys.IoError { .. } => () }
+    if !mac_ip.is_empty() && !mac_ip.starts_with("127.") && mac_ip.contains(".") {
+        return mac_ip
+    }
     "127.0.0.1"
 }
 
