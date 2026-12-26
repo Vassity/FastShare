@@ -57,6 +57,90 @@ pub fn find_by_id(idx: FastShare.model.IndexData, id: str) -> Option<FastShare.m
     .None
 }
 
+/// Removes a media item by ID from the index, returning the removed record if present.
+pub fn remove_by_id(mut idx: FastShare.model.IndexData, id: str) -> Option<FastShare.model.MediaItem> {
+    let found_idx: u64 = 0u64
+    let found = false
+    for i in 0..idx.items.len() {
+        if idx.items[i].id == id {
+            found_idx = i
+            found = true
+            break
+        }
+    }
+    if !found {
+        return .None
+    }
+    let removed = idx.items[found_idx].clone()
+    let kept = Vec.with_capacity<FastShare.model.MediaItem>(idx.items.len())
+    for i in 0..idx.items.len() {
+        if i != found_idx {
+            kept.push(idx.items[i].clone())
+        }
+    }
+    idx.items = move kept
+    .Some(removed)
+}
+
+/// Scans top-level files already inside `storage_dir` and registers any valid photo/video
+/// not yet in the index (skipping dotfiles, non-media files, and duplicate SHA-256 hashes).
+pub fn scan_existing_media(storage_dir: str, mut idx: FastShare.model.IndexData, fallback_day: str) -> u64 needs { std.sys.Fs, std.sys.Random } {
+    let entries = try { std.sys.Fs.list(storage_dir)? } catch { std.sys.IoError { .. } => return 0u64 }
+    let added: u64 = 0u64
+    for e in entries {
+        if e.name.starts_with(".") {
+            continue
+        }
+        match e.kind {
+            .File => {
+                // Skip already-indexed filenames quickly before reading bytes.
+                let already_named = false
+                for i in 0..idx.items.len() {
+                    if idx.items[i].filename == e.name {
+                        already_named = true
+                        break
+                    }
+                }
+                if already_named {
+                    continue
+                }
+                let full_path = std.path.join(storage_dir, e.name)
+                let raw = std.sys.Fs.read(full_path) catch { std.sys.IoError { .. } => continue }
+                if raw.is_empty() {
+                    continue
+                }
+                let .Some(det) = FastShare.media.detect_media(raw.view_of()) else {
+                    continue
+                }
+                let hash = FastShare.media.sha256_hex(raw.view_of())
+                if find_by_sha256(idx, hash).is_some() {
+                    continue
+                }
+                let item = FastShare.model.MediaItem {
+                    id: FastShare.auth.random_hex(8u64),
+                    order_seq: idx.next_seq,
+                    filename: e.name.clone(),
+                    mime_type: det.mime_type.clone(),
+                    ext: det.ext.clone(),
+                    kind_label: FastShare.model.kind_str(det.kind),
+                    size_bytes: raw.len(),
+                    sha256: hash,
+                    device_id: "pc",
+                    device_name: "This PC",
+                    date_day: fallback_day.clone(),
+                    created_at_ms: 0u64,
+                    transfer_mode: "copy",
+                }
+                idx.next_seq += 1u64
+                idx.items.push(move item)
+                added += 1u64
+            },
+            _ => {},
+        }
+    }
+    added
+}
+
 /// Collects all current filenames for collision-safe renaming.
 pub fn all_filenames(idx: FastShare.model.IndexData) -> Vec<str> {
     let out = Vec.with_capacity<str>(idx.items.len())

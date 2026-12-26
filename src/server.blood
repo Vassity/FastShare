@@ -129,6 +129,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         b.add(http.Method.Post, "/api/host/pair/{id}/reject", 9u32)?
         b.add(http.Method.Post, "/api/host/devices/{id}/revoke", 10u32)?
         b.add(http.Method.Post, "/api/host/rotate", 11u32)?
+        b.add(http.Method.Post, "/api/host/media/{id}/delete", 12u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -217,7 +218,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         }
 
         // Host-only routes (/api/host/*) — require ephemeral PC host_key
-        if route >= 7u32 && route <= 11u32 {
+        if route >= 7u32 && route <= 12u32 {
             let hk = extract_host_key(req)
             let is_host = std.sync.Shared.with_mutex<SharedState, bool>(store, |mut st: SharedState| -> bool {
                 !hk.is_empty() && FastShare.auth.ct_eq(st.host_key, hk)
@@ -316,6 +317,23 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                     "http://${st.lan_ip}:${st.port}/#pair=${st.qr_token}"
                 })
                 return json_res(200u16, "{\"ok\":true,\"pairing_url\":${FastShare.json_util.q(purl)}}")
+            }
+
+            // POST /api/host/media/{id}/delete — PC-only delete (removes index entry + disk file)
+            if route == 12u32 {
+                let media_id = req.param(0u64) ?? ""
+                let removed = std.sync.Shared.with_mutex<SharedState, Option<FastShare.model.MediaItem>>(store, |mut st: SharedState| -> Option<FastShare.model.MediaItem> {
+                    if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(item) {
+                        let full = std.path.join(st.storage_dir, item.filename)
+                        let _ = std.sys.Fs.remove(full) catch { std.sys.IoError { .. } => () }
+                        let _ = FastShare.store.save_index(st.storage_dir, st.index) catch { std.sys.IoError { .. } => () }
+                        st.last_event = "Deleted ${item.filename}"
+                        return .Some(item)
+                    }
+                    .None
+                })
+                if removed.is_some() { return json_res(200u16, "{\"ok\":true}") }
+                return json_res(404u16, "{\"error\":\"not_found\"}")
             }
         }
 
@@ -437,11 +455,13 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             let file_bytes = std.sys.Fs.read(full_path) catch {
                 std.sys.IoError { .. } => return json_res(404u16, "{\"error\":\"file_missing\"}"),
             }
+            let dl = extract_query_param(query_str(req), "dl")
+            let disp = if dl == "1" { "attachment; filename=\"${fname}\"" } else { "inline; filename=\"${fname}\"" }
             let r = http.Response.bytes(200u16, move file_bytes)
             let r = r.with_content_type(mime)
             let r = r.with_header("X-Content-Type-Options", "nosniff")
             let r = r.with_header("Cache-Control", "private, max-age=3600")
-            return r.with_header("Content-Disposition", "inline; filename=\"${fname}\"")
+            return r.with_header("Content-Disposition", disp)
         }
 
         json_res(404u16, "{\"error\":\"not_found\"}")

@@ -8,11 +8,16 @@ pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, host_key: st
     let _ = std.sys.Stdio.write_out("Storage: ${cfg.storage_dir}\n") catch { std.sys.IoError { .. } => () }
     let _ = std.sys.Stdio.write_out("Phone pairing URL: ${pair_url}\n") catch { std.sys.IoError { .. } => () }
     let _ = std.sys.Stdio.write_out("PC app URL: ${pc_url}\n") catch { std.sys.IoError { .. } => () }
+    let http_cfg = http.Config {
+        max_body: cfg.max_upload_bytes,
+        idle_ms: 180000u64,
+        write_ms: 60000u64,
+    }
     let served = provide { FastShare.server.FastShareHttp(cfg, qr_token, host_key, move idx) } {
         try {
             http.serve_with(
                 cfg.port,
-                http.ServeOptions { addr: http.ANY_ADDR },
+                http.ServeOptions { addr: http.ANY_ADDR, config: http_cfg },
                 |_ms: u64| -> http.TickAction { http.TickAction.Continue }
             )?
             true
@@ -30,6 +35,12 @@ pub fn main() -> u8 {
         let cfg = FastShare.config.load_config(args)
         let _ = FastShare.store.ensure_dirs(cfg.storage_dir) catch { std.sys.IoError { .. } => () }
         let idx = FastShare.store.load_index(cfg.storage_dir)
+        let iso = std.time.format_rfc3339(std.sys.Clock.wall())
+        let today = if iso.len() >= 10u64 { iso[0..10].clone() } else { "2026-01-01" }
+        let added = FastShare.store.scan_existing_media(cfg.storage_dir, mut idx, today)
+        if added > 0u64 {
+            let _ = FastShare.store.save_index(cfg.storage_dir, idx) catch { std.sys.IoError { .. } => () }
+        }
         let qr_token = FastShare.auth.random_hex(12u64)
         let host_key = FastShare.auth.random_hex(24u64)
 

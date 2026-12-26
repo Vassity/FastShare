@@ -2,7 +2,7 @@ namespace FastShare.web_page
 
 /// Returns the ultra-minimalist, Orca-themed (matte dark grey/black) FastShare UI.
 /// Zero external CDNs, zero cloud, zero extra phone permissions.
-/// Two screens only: (1) Saved Phones / Scan QR login, (2) Photo Gallery.
+/// Hardened so no browser restriction (e.g. iOS private mode) can ever leave a blank black screen.
 pub fn html() -> str {
     r##"<!doctype html>
 <html lang="en">
@@ -27,7 +27,7 @@ pub fn html() -> str {
   --red:#e5534b;
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;padding:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;padding:0}
 .hide{display:none!important}
 
@@ -37,12 +37,13 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 .dot{width:7px;height:7px;border-radius:999px;background:var(--dim);flex-shrink:0}
 .dot.ok{background:var(--green)}
 .dot.wait{background:var(--amber)}
+.dot.bad{background:var(--red)}
 .tabs{display:flex;align-items:center;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:2px}
 .tab{font-size:12px;font-weight:500;color:var(--muted);padding:5px 11px;border-radius:6px;transition:background .12s,color .12s}
 .tab:hover{color:var(--fg)}
 .tab.active{background:var(--hover);color:var(--fg)}
 .actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.btn{height:30px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);transition:background .12s,border-color .12s}
+.btn{height:30px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);text-decoration:none;transition:background .12s,border-color .12s}
 .btn:hover{background:var(--hover);border-color:var(--line-hi)}
 .btn.primary{background:var(--fg);color:#0f0f10;border-color:var(--fg);font-weight:600}
 .btn.primary:hover{background:#d9d9de}
@@ -50,6 +51,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 .btn.danger:hover{background:#261717}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
 .btn.ghost:hover{color:var(--fg);background:var(--surface)}
+
+/* Visible fallback banner (prevents silent failures) */
+.err-banner{margin:10px 16px 0;padding:10px 12px;border-radius:8px;border:1px solid #3a2323;background:#1a1313;color:#f2a6a2;font-size:12.5px}
 
 /* Centered Connect / Login screen */
 .login-wrap{min-height:calc(100vh - 48px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 16px}
@@ -75,7 +79,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 
 /* QR box */
 .qr-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
-.qr-frame{background:#fff;padding:10px;border-radius:10px;width:196px;height:196px;display:flex;align-items:center;justify-content:center}
+.qr-frame{background:#fff;padding:10px;border-radius:10px;width:204px;height:204px;display:flex;align-items:center;justify-content:center}
 .qr-frame svg{width:100%;height:100%;display:block;shape-rendering:crispEdges}
 .qr-url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qr-actions{display:flex;gap:6px}
@@ -92,6 +96,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 
 /* Pure minimalist Gallery */
 .gallery-wrap{padding:14px 16px 40px;max-width:1400px;margin:0 auto}
+.upload-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--muted)}
+.prog-track{flex:1;height:4px;border-radius:999px;background:var(--hover);overflow:hidden;max-width:220px}
+.prog-fill{height:100%;background:var(--fg);width:0%;transition:width .1s}
 .group-hdr{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
 .group-hdr:first-child{margin-top:4px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px}
@@ -99,17 +106,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 .tile{position:relative;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:var(--surface);border:1px solid var(--line);cursor:pointer;transition:border-color .12s}
 .tile:hover{border-color:var(--line-hi)}
 .tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block}
-.tile-tag{position:absolute;bottom:6px;right:6px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;background:rgba(15,15,16,.78);color:var(--fg);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(4px)}
+.tile-tag{position:absolute;bottom:6px;right:6px;font-size:10px;font-weight:600;padding:2px 6px;border-radius:4px;background:rgba(15,15,16,.78);color:var(--fg);border:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .tile-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;color:var(--muted);font-size:11px;word-break:break-all}
 .tile-ext{font-size:12px;font-weight:700;color:var(--fg);text-transform:uppercase;letter-spacing:.05em}
 .empty-gallery{min-height:calc(100vh - 140px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;font-size:13px}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--elev);border:1px solid var(--line-hi);color:var(--fg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--elev);border:1px solid var(--line-hi);color:var(--fg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:30;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:90vw;text-align:center}
 
 /* Lightbox */
 .lightbox{position:fixed;inset:0;background:rgba(10,10,11,.96);z-index:40;display:flex;flex-direction:column}
-.lb-top{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line)}
+.lb-top{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);gap:10px}
 .lb-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lb-meta{font-size:11.5px;color:var(--muted);margin-left:10px}
+.lb-meta{font-size:11.5px;color:var(--muted);margin-left:10px;white-space:nowrap}
 .lb-body{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;overflow:hidden}
 .lb-body img,.lb-body video{max-width:100%;max-height:100%;border-radius:6px;object-fit:contain}
 </style>
@@ -132,6 +139,13 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
     <button id="connectNavBtn" class="btn ghost hide" type="button">Phones</button>
   </div>
 </header>
+
+<div id="globalErr" class="err-banner hide"></div>
+
+<!-- Visible Default Boot Screen (prevents blank/black screen) -->
+<main id="bootView" class="login-wrap">
+  <div class="sub">Connecting to FastShare…</div>
+</main>
 
 <!-- PC Launch / Connect Screen -->
 <main id="pcLogin" class="login-wrap hide">
@@ -176,14 +190,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
     <div class="pane">
       <div class="label">Home Wi-Fi</div>
       <h1 class="heading">Connect to PC</h1>
-      <p class="sub">No extra permissions. Photos only.</p>
+      <p class="sub">Photos only — no extra permissions.</p>
       <div id="phoneForm">
         <input id="devName" class="input" type="text" placeholder="My iPhone" maxlength="36" />
         <button id="pairBtn" class="btn primary" style="width:100%;height:38px" type="button">Connect</button>
       </div>
       <div id="phonePinBox" class="hide">
         <div id="phonePin" class="pin-big">------</div>
-        <p id="phoneWait" class="sub" style="text-align:center">Confirm on your PC</p>
+        <p id="phoneWait" class="sub" style="text-align:center">Confirm this PIN on your PC</p>
       </div>
       <p id="phoneErr" class="sub" style="color:var(--red);margin-top:10px"></p>
     </div>
@@ -192,6 +206,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 
 <!-- Pure Minimalist Gallery -->
 <main id="galleryView" class="gallery-wrap hide">
+  <div id="uploadBar" class="upload-bar hide">
+    <span id="uploadLabel">Uploading…</span>
+    <div class="prog-track"><div id="uploadFill" class="prog-fill"></div></div>
+  </div>
   <div id="galleryContent"></div>
 </main>
 
@@ -203,6 +221,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
       <span id="lbMeta" class="lb-meta"></span>
     </div>
     <div class="actions">
+      <button id="lbDelete" class="btn danger hide" type="button">Delete</button>
       <a id="lbDownload" class="btn" download>Download</a>
       <button id="lbClose" class="btn" type="button">Close</button>
     </div>
@@ -213,147 +232,159 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;pad
 <div id="toast" class="toast hide"></div>
 
 <script>
-// === Minimal pure-JS QR Code SVG encoder (Byte mode, Versions 1-4, ECC-L, mask 0) ===
-const QR=(function(){
-  const CAP=[0,17,32,53,78];
-  const EC=[0,7,10,15,20];
-  const TOTAL=[0,26,44,70,100];
-  const DATA_CW=[0,19,34,55,80];
-  const ALIGN=[[],[],[6,18],[6,22],[6,26]];
-  const EXP=new Uint8Array(512),LOG=new Uint8Array(256);
-  let x=1;for(let i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}
-  for(let i=255;i<512;i++)EXP[i]=EXP[i-255];
+// Safe storage/history helpers (never crash in iOS private mode or QR previewers)
+function safeGet(store,k){try{return store.getItem(k)||"";}catch(e){return "";}}
+function safeSet(store,k,v){try{store.setItem(k,v);}catch(e){}}
+function safeDel(store,k){try{store.removeItem(k);}catch(e){}}
+function safeClearHash(){try{history.replaceState(null,"","/");}catch(e){}}
+function showErr(msg){
+  var el=document.getElementById("globalErr");
+  if(!el)return;
+  if(!msg){el.classList.add("hide");return;}
+  el.textContent=msg;el.classList.remove("hide");
+}
+window.onerror=function(msg){showErr("App error: "+msg);};
+window.addEventListener("unhandledrejection",function(e){
+  if(e&&e.reason)showErr("Connection error: "+(e.reason.message||e.reason));
+});
+
+// === Verified ISO/IEC 18004 QR Code SVG encoder (Byte mode, Versions 1-4, ECC-L, mask 0) ===
+var QR=(function(){
+  var CAP=[0,17,32,53,78];
+  var EC=[0,7,10,15,20];
+  var DATA_CW=[0,19,34,55,80];
+  var ALIGN=[[],[],[6,18],[6,22],[6,26]];
+  var EXP=new Uint8Array(512),LOG=new Uint8Array(256);
+  var x=1;for(var i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&256)x^=0x11d;}
+  for(var i=255;i<512;i++)EXP[i]=EXP[i-255];
   function mul(a,b){return a&&b?EXP[LOG[a]+LOG[b]]:0;}
   function rsGen(deg){
-    let p=[1];
-    for(let i=0;i<deg;i++){
-      const q=[1,EXP[i]],r=new Array(p.length+1).fill(0);
-      for(let a=0;a<p.length;a++)for(let b=0;b<q.length;b++)r[a+b]^=mul(p[a],q[b]);
+    var p=[1];
+    for(var i=0;i<deg;i++){
+      var q=[1,EXP[i]],r=new Array(p.length+1).fill(0);
+      for(var a=0;a<p.length;a++)for(var b=0;b<q.length;b++)r[a+b]^=mul(p[a],q[b]);
       p=r;
     }
     return p;
   }
   function rsRem(data,deg){
-    const g=rsGen(deg),r=data.slice().concat(new Array(deg).fill(0));
-    for(let i=0;i<data.length;i++){
-      const c=r[i];if(!c)continue;
-      for(let j=0;j<g.length;j++)r[i+j]^=mul(g[j],c);
+    var g=rsGen(deg),r=data.slice().concat(new Array(deg).fill(0));
+    for(var i=0;i<data.length;i++){
+      var c=r[i];if(!c)continue;
+      for(var j=0;j<g.length;j++)r[i+j]^=mul(g[j],c);
     }
     return r.slice(data.length);
   }
   function formatBits(mask){
-    // ECC L = 01, mask = 3-bit
-    let d=(1<<3)|mask;
-    let rem=d<<10;
-    const poly=0x537;
-    for(let i=14;i>=10;i--)if((rem>>i)&1)rem^=poly<<(i-10);
+    var d=(1<<3)|mask,rem=d<<10,poly=0x537;
+    for(var i=14;i>=10;i--)if((rem>>i)&1)rem^=poly<<(i-10);
     return ((d<<10)|rem)^0x5412;
   }
   return function svg(text){
-    const bytes=Array.from(new TextEncoder().encode(text));
-    let v=1;while(v<=4&&bytes.length>CAP[v])v++;
+    var bytes=Array.from(new TextEncoder().encode(text));
+    var v=1;while(v<=4&&bytes.length>CAP[v])v++;
     if(v>4)return '<div style="color:#111;font-size:11px;padding:8px">URL too long</div>';
-    const bits=[];
-    const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>i)&1);};
-    push(0b0100,4);push(bytes.length,8);
-    for(const b of bytes)push(b,8);
-    const maxBits=DATA_CW[v]*8;
-    for(let i=0;i<4&&bits.length<maxBits;i++)bits.push(0);
+    var bits=[];
+    function push(val,len){for(var i=len-1;i>=0;i--)bits.push((val>>i)&1);}
+    push(4,4);push(bytes.length,8);
+    for(var bi=0;bi<bytes.length;bi++)push(bytes[bi],8);
+    var maxBits=DATA_CW[v]*8;
+    for(var i=0;i<4&&bits.length<maxBits;i++)bits.push(0);
     while(bits.length%8)bits.push(0);
-    const cw=[];for(let i=0;i<bits.length;i+=8){let val=0;for(let j=0;j<8;j++)val=(val<<1)|bits[i+j];cw.push(val);}
-    let pad=0;while(cw.length<DATA_CW[v]){cw.push(pad?0x11:0xec);pad^=1;}
-    const all=cw.concat(rsRem(cw,EC[v]));
-    const n=17+4*v;
-    const M=Array.from({length:n},()=>new Int8Array(n).fill(-1));
-    const R=Array.from({length:n},()=>new Uint8Array(n));
-    const set=(r,c,val,res=1)=>{if(r>=0&&c>=0&&r<n&&c<n){M[r][c]=val;if(res)R[r][c]=1;}};
-    const finder=(r0,c0)=>{
-      for(let r=-1;r<=7;r++)for(let c=-1;c<=7;c++){
-        const inside=r>=0&&r<=6&&c>=0&&c<=6;
-        const black=inside&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4));
+    var cw=[];for(var i=0;i<bits.length;i+=8){var val=0;for(var j=0;j<8;j++)val=(val<<1)|bits[i+j];cw.push(val);}
+    var pad=0;while(cw.length<DATA_CW[v]){cw.push(pad?0x11:0xec);pad^=1;}
+    var all=cw.concat(rsRem(cw,EC[v]));
+    var n=17+4*v;
+    var M=[],R=[];
+    for(var ri=0;ri<n;ri++){M.push(new Int8Array(n).fill(-1));R.push(new Uint8Array(n));}
+    function set(r,c,val,res){if(r>=0&&c>=0&&r<n&&c<n){M[r][c]=val;if(res!==0)R[r][c]=1;}}
+    function finder(r0,c0){
+      for(var r=-1;r<=7;r++)for(var c=-1;c<=7;c++){
+        var inside=r>=0&&r<=6&&c>=0&&c<=6;
+        var black=inside&&(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4));
         set(r0+r,c0+c,black?1:0,1);
       }
-    };
+    }
     finder(0,0);finder(0,n-7);finder(n-7,0);
-    for(let i=8;i<n-8;i++){set(6,i,i%2===0?1:0,1);set(i,6,i%2===0?1:0,1);}
-    const ap=ALIGN[v];
+    for(var i=8;i<n-8;i++){set(6,i,i%2===0?1:0,1);set(i,6,i%2===0?1:0,1);}
+    var ap=ALIGN[v];
     if(ap.length){
-      const ar=ap[ap.length-1],ac=ap[ap.length-1];
-      for(let r=-2;r<=2;r++)for(let c=-2;c<=2;c++){
-        const b=Math.max(Math.abs(r),Math.abs(c))!==1;
-        set(ar+r,ac+c,b?1:0,1);
+      var ar=ap[ap.length-1],ac=ap[ap.length-1];
+      for(var r=-2;r<=2;r++)for(var c=-2;c<=2;c++){
+        set(ar+r,ac+c,Math.max(Math.abs(r),Math.abs(c))!==1?1:0,1);
       }
     }
-    set(4*v+9,8,1,1); // dark module
-    // Reserve format areas
-    for(let i=0;i<=8;i++){if(!R[8][i])set(8,i,0,1);if(!R[i][8])set(i,8,0,1);}
-    for(let i=0;i<8;i++){if(!R[8][n-1-i])set(8,n-1-i,0,1);if(!R[n-1-i][8])set(n-1-i,8,0,1);}
-    // Place data bits (zigzag)
-    const db=[];for(const b of all)for(let i=7;i>=0;i--)db.push((b>>i)&1);
-    let idx=0,up=true;
-    for(let c=n-1;c>=1;c-=2){
+    set(4*v+9,8,1,1);
+    for(var i=0;i<=8;i++){if(!R[8][i])set(8,i,0,1);if(!R[i][8])set(i,8,0,1);}
+    for(var i=0;i<8;i++){if(!R[8][n-1-i])set(8,n-1-i,0,1);if(!R[n-1-i][8])set(n-1-i,8,0,1);}
+    var db=[];for(var ai=0;ai<all.length;ai++)for(var i=7;i>=0;i--)db.push((all[ai]>>i)&1);
+    var idx=0,up=true;
+    for(var c=n-1;c>=1;c-=2){
       if(c===6)c--;
-      for(let s=0;s<n;s++){
-        const r=up?n-1-s:s;
-        for(let dc=0;dc<2;dc++){
-          const cc=c-dc;
+      for(var s=0;s<n;s++){
+        var r=up?n-1-s:s;
+        for(var dc=0;dc<2;dc++){
+          var cc=c-dc;
           if(!R[r][cc]){
-            const bit=idx<db.length?db[idx++]:0;
+            var bit=idx<db.length?db[idx++]:0;
             M[r][cc]=bit^(((r+cc)%2===0)?1:0);
           }
         }
       }
       up=!up;
     }
-    // Format info (ECC-L, mask 0), ISO/IEC 18004 MSB (bit 14) -> LSB (bit 0)
-    const f=formatBits(0);
-    const tl=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
-    for(let i=0;i<15;i++)set(tl[i][0],tl[i][1],(f>>(14-i))&1,1);
-    for(let i=0;i<7;i++)set(n-1-i,8,(f>>(14-i))&1,1);
-    for(let i=7;i<15;i++)set(8,n-8+(i-7),(f>>(14-i))&1,1);
-    const q=4;
-    let path="";
-    for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(M[r][c]===1)path+=`M${c+q},${r+q}h1v1h-1z`;
-    const size=n+q*2;
-    return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+    var f=formatBits(0);
+    var tl=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for(var i=0;i<15;i++)set(tl[i][0],tl[i][1],(f>>(14-i))&1,1);
+    for(var i=0;i<7;i++)set(n-1-i,8,(f>>(14-i))&1,1);
+    for(var i=7;i<15;i++)set(8,n-8+(i-7),(f>>(14-i))&1,1);
+    var q=4,path="";
+    for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(M[r][c]===1)path+="M"+(c+q)+","+(r+q)+"h1v1h-1z";
+    var size=n+q*2;
+    return '<svg viewBox="0 0 '+size+' '+size+'" xmlns="http://www.w3.org/2000/svg"><rect width="'+size+'" height="'+size+'" fill="#fff"/><path d="'+path+'" fill="#000"/></svg>';
   };
 })();
 
 // === FastShare Client State ===
-const KEY_PHONE="fastshare_device_key";
-const KEY_HOST="fastshare_host_key";
-const hash=location.hash||"";
-const hostMatch=hash.match(/host=([a-fA-F0-9]+)/);
-const pairMatch=hash.match(/pair=([a-fA-F0-9]+)/);
+var KEY_PHONE="fastshare_device_key";
+var KEY_HOST="fastshare_host_key";
+var hash=location.hash||"";
+var hostMatch=hash.match(/host=([a-fA-F0-9]+)/);
+var pairMatch=hash.match(/pair=([a-fA-F0-9]+)/);
 
-let hostKey=hostMatch?hostMatch[1]:(sessionStorage.getItem(KEY_HOST)||"");
-if(hostMatch){sessionStorage.setItem(KEY_HOST,hostKey);history.replaceState(null,"","/");}
-let phoneKey=localStorage.getItem(KEY_PHONE)||"";
-let isPC=!!hostKey;
-let screen="login"; // "login" | "gallery"
-let activeTab="order";
-let filterDevice="";
-let items=[];
-let devices=[];
-let pending=[];
-let pairingUrl="";
-let lastRenderedQr="";
-let toastTimer=null;
+var hostKey=hostMatch?hostMatch[1]:safeGet(sessionStorage,KEY_HOST);
+if(hostMatch){safeSet(sessionStorage,KEY_HOST,hostKey);safeClearHash();}
+var phoneKey=safeGet(localStorage,KEY_PHONE);
+var isPC=!!hostKey;
+var screen="login";
+var activeTab="order";
+var filterDevice="";
+var items=[];
+var devices=[];
+var pending=[];
+var pairingUrl="";
+var lastRenderedQr="";
+var toastTimer=null;
+var lbItem=null;
+var lbDeleteArmed=false;
 
-function $(id){return document.getElementById(id)}
-function show(el,on){el.classList.toggle("hide",!on)}
-function fmtSize(b){if(b<1024)return b+" B";const k=b/1024;if(k<1024)return Math.round(k)+" KB";return (k/1024).toFixed(1)+" MB"}
+function $(id){return document.getElementById(id);}
+function show(el,on){if(el)el.classList.toggle("hide",!on);}
+function fmtSize(b){if(b<1024)return b+" B";var k=b/1024;if(k<1024)return Math.round(k)+" KB";return (k/1024).toFixed(1)+" MB";}
+function escapeHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function toast(msg){
-  const el=$("toast");el.textContent=msg;show(el,true);
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>show(el,false),2600);
+  var el=$("toast");el.textContent=msg;show(el,true);
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){show(el,false);},2800);
 }
-function fileUrl(id){
-  if(isPC)return `/api/media/${encodeURIComponent(id)}/file?h=${encodeURIComponent(hostKey)}`;
-  return `/api/media/${encodeURIComponent(id)}/file?k=${encodeURIComponent(phoneKey)}`;
+function fileUrl(id,dl){
+  var q=isPC?("h="+encodeURIComponent(hostKey)):("k="+encodeURIComponent(phoneKey));
+  if(dl)q+="&dl=1";
+  return "/api/media/"+encodeURIComponent(id)+"/file?"+q;
 }
 function setScreen(next){
   screen=next;
-  const g=next==="gallery";
+  show($("bootView"),false);
+  var g=next==="gallery";
   show($("pcLogin"),!g&&isPC);
   show($("phoneLogin"),!g&&!isPC);
   show($("galleryView"),g);
@@ -364,43 +395,36 @@ function setScreen(next){
 }
 
 function renderPCState(){
-  // Dot status
-  const dot=$("statusDot");
+  var dot=$("statusDot");
   dot.className="dot"+(pending.length?" wait":(devices.length?" ok":""));
-
-  // Pending approval
   if(pending.length){
-    const p=pending[0];
+    var p=pending[0];
     $("pendName").textContent=p.device_name;
     $("pendPin").textContent=p.pin;
-    $("approveBtn").onclick=()=>hostAction(`/api/host/pair/${encodeURIComponent(p.id)}/approve`,`Connected ${p.device_name}`);
-    $("rejectBtn").onclick=()=>hostAction(`/api/host/pair/${encodeURIComponent(p.id)}/reject`,"Denied request");
+    $("approveBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/approve","Connected "+p.device_name);};
+    $("rejectBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/reject","Denied request");};
     show($("approveBar"),true);
   }else{
     show($("approveBar"),false);
   }
-
-  // Saved phones
-  const list=$("savedList");
+  var list=$("savedList");
   if(!devices.length){
     list.innerHTML='<div class="empty-phones">No saved phones yet.<br/>Scan the QR code to pair.</div>';
   }else{
     list.innerHTML="";
-    for(const d of devices){
-      const row=document.createElement("div");
+    devices.forEach(function(d){
+      var row=document.createElement("div");
       row.className="phone-row";
-      const count=items.filter(it=>it.device_id===d.id).length;
-      row.innerHTML=`<div><div class="phone-name"><span class="dot ok"></span>${escapeHtml(d.name)}</div><div class="phone-meta">${count} item${count===1?"":"s"}</div></div>`;
-      const del=document.createElement("button");
+      var count=items.filter(function(it){return it.device_id===d.id;}).length;
+      row.innerHTML='<div><div class="phone-name"><span class="dot ok"></span>'+escapeHtml(d.name)+'</div><div class="phone-meta">'+count+' item'+(count===1?"":"s")+'</div></div>';
+      var del=document.createElement("button");
       del.className="phone-del";del.title="Disconnect";del.textContent="×";
-      del.onclick=e=>{e.stopPropagation();hostAction(`/api/host/devices/${encodeURIComponent(d.id)}/revoke`,`Disconnected ${d.name}`);};
+      del.onclick=function(e){e.stopPropagation();hostAction("/api/host/devices/"+encodeURIComponent(d.id)+"/revoke","Disconnected "+d.name);};
       row.appendChild(del);
-      row.onclick=()=>{filterDevice=d.id;setScreen("gallery");};
+      row.onclick=function(){filterDevice=d.id;setScreen("gallery");};
       list.appendChild(row);
-    }
+    });
   }
-
-  // QR code (only re-render when URL rotates)
   if(pairingUrl&&pairingUrl!==lastRenderedQr){
     lastRenderedQr=pairingUrl;
     $("qrBox").innerHTML=QR(pairingUrl);
@@ -408,143 +432,176 @@ function renderPCState(){
   }
 }
 
-function escapeHtml(s){
-  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-}
-
 function tileNode(it){
-  const tile=document.createElement("div");
+  var tile=document.createElement("div");
   tile.className="tile";
-  const url=fileUrl(it.id);
-  const canInline=["jpg","jpeg","png","gif","webp","avif"].includes((it.ext||"").toLowerCase());
+  var url=fileUrl(it.id,false);
+  var ext=(it.ext||"").toLowerCase();
+  var canInline=["jpg","jpeg","png","gif","webp","avif"].indexOf(ext)>=0;
   if(it.kind_label==="video"){
-    const v=document.createElement("video");
+    var v=document.createElement("video");
     v.src=url;v.muted=true;v.playsInline=true;v.preload="metadata";
     tile.appendChild(v);
-    const tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";
+    var tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";
     tile.appendChild(tag);
   }else if(canInline){
-    const img=document.createElement("img");
+    var img=document.createElement("img");
     img.src=url;img.loading="lazy";img.alt=it.filename;
     tile.appendChild(img);
   }else{
-    const fb=document.createElement("div");fb.className="tile-fallback";
-    fb.innerHTML=`<div class="tile-ext">${escapeHtml(it.ext||"FILE")}</div><div>${escapeHtml(it.filename)}</div>`;
+    var fb=document.createElement("div");fb.className="tile-fallback";
+    fb.innerHTML='<div class="tile-ext">'+escapeHtml(ext||"FILE")+'</div><div>'+escapeHtml(it.filename)+'</div>';
     tile.appendChild(fb);
   }
-  tile.onclick=()=>openLightbox(it);
+  tile.onclick=function(){openLightbox(it);};
   return tile;
 }
 
 function renderGallery(){
-  const root=$("galleryContent");
-  let list=[...items].reverse();
-  if(filterDevice)list=list.filter(it=>it.device_id===filterDevice);
+  var root=$("galleryContent");
+  var list=items.slice().reverse();
+  if(filterDevice)list=list.filter(function(it){return it.device_id===filterDevice;});
   if(!list.length){
     root.innerHTML='<div class="empty-gallery"><div>No photos yet</div><button class="btn primary" id="emptySend" type="button">+ Send Photos</button></div>';
-    $("emptySend").onclick=()=>$("picker").click();
+    $("emptySend").onclick=function(){$("picker").click();};
     return;
   }
   root.innerHTML="";
   if(activeTab==="order"){
-    const g=document.createElement("div");g.className="grid";
-    for(const it of list)g.appendChild(tileNode(it));
+    var g=document.createElement("div");g.className="grid";
+    list.forEach(function(it){g.appendChild(tileNode(it));});
     root.appendChild(g);
     return;
   }
-  const groups=new Map();
-  for(const it of list){
-    const key=activeTab==="date"?it.date_day:`${it.device_name} · ${it.kind_label==="video"?"Videos":"Photos"}`;
+  var groups=new Map();
+  list.forEach(function(it){
+    var key=activeTab==="date"?it.date_day:(it.device_name+" · "+(it.kind_label==="video"?"Videos":"Photos"));
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(it);
-  }
-  for(const [k,arr] of groups.entries()){
-    const h=document.createElement("div");h.className="group-hdr";
-    h.textContent=`${k} (${arr.length})`;
+  });
+  groups.forEach(function(arr,k){
+    var h=document.createElement("div");h.className="group-hdr";
+    h.textContent=k+" ("+arr.length+")";
     root.appendChild(h);
-    const g=document.createElement("div");g.className="grid";
-    for(const it of arr)g.appendChild(tileNode(it));
+    var g=document.createElement("div");g.className="grid";
+    arr.forEach(function(it){g.appendChild(tileNode(it));});
     root.appendChild(g);
-  }
+  });
 }
 
 function openLightbox(it){
-  const url=fileUrl(it.id);
+  lbItem=it;lbDeleteArmed=false;
   $("lbName").textContent=it.filename;
-  $("lbMeta").textContent=`${it.device_name} · ${fmtSize(it.size_bytes)} · ${it.date_day}`;
-  $("lbDownload").href=url;$("lbDownload").download=it.filename;
-  const body=$("lbBody");body.innerHTML="";
+  $("lbMeta").textContent=it.device_name+" · "+fmtSize(it.size_bytes)+" · "+it.date_day;
+  $("lbDownload").href=fileUrl(it.id,true);
+  $("lbDownload").setAttribute("download",it.filename);
+  var delBtn=$("lbDelete");
+  delBtn.textContent="Delete";
+  show(delBtn,isPC);
+  var body=$("lbBody");body.innerHTML="";
+  var url=fileUrl(it.id,false);
   if(it.kind_label==="video"){
-    const v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;
+    var v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;
     body.appendChild(v);
   }else{
-    const img=document.createElement("img");img.src=url;img.alt=it.filename;
+    var img=document.createElement("img");img.src=url;img.alt=it.filename;
     body.appendChild(img);
   }
   show($("lightbox"),true);
 }
 
+async function deleteCurrent(){
+  if(!isPC||!lbItem)return;
+  if(!lbDeleteArmed){
+    lbDeleteArmed=true;
+    $("lbDelete").textContent="Confirm Delete";
+    return;
+  }
+  var id=lbItem.id;
+  await hostAction("/api/host/media/"+encodeURIComponent(id)+"/delete","Deleted "+lbItem.filename);
+  show($("lightbox"),false);
+  lbItem=null;lbDeleteArmed=false;
+  renderGallery();
+}
+
 async function hostAction(url,msg){
   try{
-    const r=await fetch(url,{method:"POST",headers:{"X-FastShare-Host":hostKey}});
+    var r=await fetch(url,{method:"POST",headers:{"X-FastShare-Host":hostKey}});
     if(r.ok){if(msg)toast(msg);await pollHost();}
-  }catch{toast("Connection error")}
+    else toast("Action failed ("+r.status+")");
+  }catch(e){toast("Connection error");}
 }
 
 async function pollHost(){
   try{
-    const r=await fetch("/api/host/state",{headers:{"X-FastShare-Host":hostKey}});
+    var r=await fetch("/api/host/state",{headers:{"X-FastShare-Host":hostKey}});
+    if(r.status===401){showErr("PC session expired. Reopen FastShare from the launcher.");return;}
     if(!r.ok)return;
-    const d=await r.json();
-    const prevCount=items.length;
+    showErr("");
+    var d=await r.json();
+    var prevCount=items.length;
     pairingUrl=d.pairing_url||pairingUrl;
     devices=d.devices||[];
     pending=d.pending||[];
     items=d.items||[];
     renderPCState();
     if(screen==="gallery"&&items.length!==prevCount)renderGallery();
-  }catch{}
+  }catch(e){
+    $("statusDot").className="dot bad";
+  }
+}
+
+async function checkPhoneHealth(){
+  try{
+    var r=await fetch("/api/health");
+    if(r.ok){$("statusDot").className="dot ok";return true;}
+  }catch(e){}
+  $("statusDot").className="dot bad";
+  return false;
 }
 
 async function pollPhone(){
   if(!phoneKey)return;
   try{
-    const r=await fetch("/api/media",{headers:{"X-FastShare-Key":phoneKey}});
+    var r=await fetch("/api/media",{headers:{"X-FastShare-Key":phoneKey}});
     if(r.status===401){
-      localStorage.removeItem(KEY_PHONE);phoneKey="";
+      safeDel(localStorage,KEY_PHONE);phoneKey="";
       setScreen("login");$("phoneErr").textContent="Disconnected from PC.";
       return;
     }
-    const d=await r.json();
-    const prev=items.length;items=d.items||[];
+    if(!r.ok)return;
+    var d=await r.json();
+    var prev=items.length;items=d.items||[];
     $("statusDot").className="dot ok";
     if(screen==="gallery"&&items.length!==prev)renderGallery();
-  }catch{}
+  }catch(e){
+    $("statusDot").className="dot bad";
+  }
 }
 
 async function startPhonePair(){
   $("phoneErr").textContent="";
-  const token=pairMatch?pairMatch[1]:"";
+  var token=pairMatch?pairMatch[1]:"";
   if(!token){$("phoneErr").textContent="Scan the QR code shown on your PC.";return;}
-  const name=$("devName").value.trim()||"My iPhone";
+  var name=($("devName").value||"").trim()||"My iPhone";
   try{
-    const r=await fetch("/api/pair/request",{
+    var r=await fetch("/api/pair/request",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({token,device_name:name})
+      body:JSON.stringify({token:token,device_name:name})
     });
-    const d=await r.json();
-    if(!r.ok){$("phoneErr").textContent="QR expired. Refresh QR on PC.";return;}
+    var d=await r.json();
+    if(!r.ok){$("phoneErr").textContent="QR expired. Click Refresh QR on PC.";return;}
     show($("phoneForm"),false);show($("phonePinBox"),true);
     $("phonePin").textContent=d.pin;
     $("statusDot").className="dot wait";
-    for(let i=0;i<240;i++){
-      await new Promise(res=>setTimeout(res,1000));
-      const sr=await fetch("/api/pair/status/"+encodeURIComponent(d.id));
-      const sd=await sr.json();
+    for(var i=0;i<240;i++){
+      await new Promise(function(res){setTimeout(res,1000);});
+      var sr=await fetch("/api/pair/status/"+encodeURIComponent(d.id));
+      var sd=await sr.json();
       if(sd.status==="approved"&&sd.token){
-        phoneKey=sd.token;localStorage.setItem(KEY_PHONE,phoneKey);
-        history.replaceState(null,"","/");
+        phoneKey=sd.token;safeSet(localStorage,KEY_PHONE,phoneKey);
+        safeClearHash();
         await pollPhone();setScreen("gallery");return;
       }
       if(sd.status==="rejected"||sd.status==="expired"){
@@ -552,43 +609,75 @@ async function startPhonePair(){
         show($("phoneForm"),true);return;
       }
     }
-  }catch{$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";}
+  }catch(e){$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";}
+}
+
+function uploadOne(file,label){
+  return new Promise(function(resolve){
+    var xhr=new XMLHttpRequest();
+    xhr.open("POST","/api/media",true);
+    xhr.setRequestHeader("X-Filename",encodeURIComponent(file.name||"photo"));
+    xhr.setRequestHeader("X-Transfer-Mode","copy");
+    xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");
+    if(isPC)xhr.setRequestHeader("X-FastShare-Host",hostKey);
+    else xhr.setRequestHeader("X-FastShare-Key",phoneKey);
+    xhr.upload.onprogress=function(e){
+      if(e.lengthComputable){
+        var pct=Math.round((e.loaded/e.total)*100);
+        $("uploadLabel").textContent=label+" · "+pct+"%";
+        $("uploadFill").style.width=pct+"%";
+      }
+    };
+    xhr.onload=function(){
+      var data={};
+      try{data=JSON.parse(xhr.responseText||"{}");}catch(e){}
+      if(xhr.status>=200&&xhr.status<300)resolve({ok:true,dup:!!data.duplicate});
+      else resolve({ok:false,err:(data.error||("HTTP "+xhr.status))});
+    };
+    xhr.onerror=function(){resolve({ok:false,err:"network error"});};
+    xhr.send(file);
+  });
 }
 
 async function uploadFiles(files){
   if(!files||!files.length)return;
-  let ok=0,dup=0,bad=0;
-  for(let i=0;i<files.length;i++){
-    const f=files[i];
-    toast(`Sending ${i+1}/${files.length}…`);
-    const headers={"X-Filename":encodeURIComponent(f.name||"photo"),"X-Transfer-Mode":"copy","Content-Type":f.type||"application/octet-stream"};
-    if(isPC)headers["X-FastShare-Host"]=hostKey;else headers["X-FastShare-Key"]=phoneKey;
-    try{
-      const r=await fetch("/api/media",{method:"POST",headers,body:f});
-      const d=await r.json();
-      if(r.ok){if(d.duplicate)dup++;else ok++;}else bad++;
-    }catch{bad++;}
+  var bar=$("uploadBar");show(bar,true);
+  var ok=0,dup=0,bad=0,lastErr="";
+  for(var i=0;i<files.length;i++){
+    $("uploadFill").style.width="0%";
+    $("uploadLabel").textContent="Sending "+(i+1)+"/"+files.length+"…";
+    var res=await uploadOne(files[i],"Sending "+(i+1)+"/"+files.length);
+    if(res.ok){if(res.dup)dup++;else ok++;}
+    else{bad++;lastErr=res.err;}
   }
+  show(bar,false);
   $("picker").value="";
-  toast(`${ok} saved${dup?`, ${dup} duplicate`:""}${bad?`, ${bad} rejected`:""}`);
+  var msg=ok+" saved"+(dup?", "+dup+" already synced":"")+(bad?", "+bad+" failed ("+lastErr+")":"");
+  toast(msg);
   if(isPC)await pollHost();else await pollPhone();
   renderGallery();
 }
 
 // Bindings
-$("openGalleryBtn").onclick=()=>{filterDevice="";setScreen("gallery");};
-$("connectNavBtn").onclick=()=>{filterDevice="";setScreen("login");};
-$("sendBtn").onclick=()=>$("picker").click();
-$("picker").onchange=e=>uploadFiles(e.target.files);
-$("copyUrlBtn").onclick=()=>{navigator.clipboard?.writeText(pairingUrl);toast("Link copied");};
-$("rotateBtn").onclick=()=>hostAction("/api/host/rotate","QR refreshed");
+$("openGalleryBtn").onclick=function(){filterDevice="";setScreen("gallery");};
+$("connectNavBtn").onclick=function(){filterDevice="";setScreen("login");};
+$("sendBtn").onclick=function(){$("picker").click();};
+$("picker").onchange=function(e){uploadFiles(e.target.files);};
+$("copyUrlBtn").onclick=function(){
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(pairingUrl).then(function(){toast("Link copied");}).catch(function(){toast(pairingUrl);});
+  else toast(pairingUrl);
+};
+$("rotateBtn").onclick=function(){hostAction("/api/host/rotate","QR refreshed");};
 $("pairBtn").onclick=startPhonePair;
-$("lbClose").onclick=()=>show($("lightbox"),false);
-$("lightbox").onclick=e=>{if(e.target===$("lightbox"))show($("lightbox"),false);};
-document.addEventListener("keydown",e=>{if(e.key==="Escape")show($("lightbox"),false);});
-document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
-  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
-  b.classList.add("active");activeTab=b.dataset.tab;renderGallery();
+$("lbDelete").onclick=deleteCurrent;
+$("lbClose").onclick=function(){show($("lightbox"),false);lbItem=null;lbDeleteArmed=false;};
+$("lightbox").onclick=function(e){if(e.target===$("lightbox")){show($("lightbox"),false);lbItem=null;lbDeleteArmed=false;}};
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){show($("lightbox"),false);lbItem=null;lbDeleteArmed=false;}});
+document.querySelectorAll(".tab").forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll(".tab").forEach(function(x){x.classList.remove("active");});
+    b.classList.add("active");activeTab=b.dataset.tab;renderGallery();
+  };
 });
 
 // Boot
@@ -602,6 +691,9 @@ if(isPC){
   setInterval(pollPhone,2500);
 }else{
   setScreen("login");
+  checkPhoneHealth().then(function(ok){
+    if(!ok)$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi. Check firewall port 3847.";
+  });
 }
 </script>
 </body>

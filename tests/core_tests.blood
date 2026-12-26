@@ -128,3 +128,40 @@ test "day_from_ms formats UTC calendar dates" {
     assert FastShare.store.day_from_ms(0u64) == "1970-01-01"
     assert FastShare.store.day_from_ms(1798156800000u64) == "2026-12-25"
 }
+
+test "remove_by_id removes exact item and leaves others intact" {
+    let idx = FastShare.model.empty_index()
+    idx.items.push(FastShare.model.MediaItem {
+        id: "keep1", order_seq: 1, filename: "a.jpg", mime_type: "image/jpeg", ext: "jpg",
+        kind_label: "image", size_bytes: 10, sha256: "h1", device_id: "d1",
+        device_name: "iPhone", date_day: "2026-12-25", created_at_ms: 1, transfer_mode: "copy",
+    })
+    idx.items.push(FastShare.model.MediaItem {
+        id: "drop1", order_seq: 2, filename: "b.png", mime_type: "image/png", ext: "png",
+        kind_label: "image", size_bytes: 20, sha256: "h2", device_id: "d1",
+        device_name: "iPhone", date_day: "2026-12-25", created_at_ms: 2, transfer_mode: "copy",
+    })
+    assert FastShare.store.remove_by_id(mut idx, "missing").is_none()
+    assert idx.items.len() == 2
+    assert FastShare.store.remove_by_id(mut idx, "drop1").is_some()
+    assert idx.items.len() == 1
+    assert idx.items[0].id == "keep1"
+}
+
+test "scan_existing_media indexes valid images and skips non-media/duplicates" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("fastshare_scan_")?
+        let base = dir.path().clone()
+        defer { dir.close() ?? () }
+        let jpg: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]
+        let txt = std.bytes.of_str("not an image")
+        std.sys.Fs.write(std.path.join(base, "real.jpg"), jpg)?
+        std.sys.Fs.write(std.path.join(base, "dup.jpg"), jpg)?
+        std.sys.Fs.write(std.path.join(base, "notes.txt"), txt)?
+        let idx = FastShare.model.empty_index()
+        let added = FastShare.store.scan_existing_media(base, mut idx, "2026-12-25")
+        assert added == 1u64
+        assert idx.items.len() == 1
+        assert idx.items[0].filename == "real.jpg" || idx.items[0].filename == "dup.jpg"
+    }
+}

@@ -50,6 +50,9 @@ You can also run in headless server mode (great for a home server or testing):
 
 ### 2. Connect Your Phone (Home Wi-Fi)
 
+> [!TIP]
+> **Linux firewall (`ufw`) users:** If your phone cannot load the pairing page after scanning the QR code, run `./scripts/setup-firewall.sh` once to allow TCP port `3847` on **private Home Wi-Fi subnets only** (it stays blocked from the public internet).
+
 1. Make sure your phone and PC are on the **same Home Wi-Fi**.
 2. Open the pairing link shown in the **FastShare** desktop window on your iPhone (Safari) or Android (Chrome).
 3. Enter a friendly device name (e.g. `My iPhone`) and tap **Request Connection**.
