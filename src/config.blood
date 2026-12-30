@@ -1,7 +1,7 @@
 namespace FastShare.config
 
 pub const APP_NAME: str = "FastShare"
-pub const APP_VERSION: str = "0.1.0"
+pub const APP_VERSION: str = "0.1.1"
 pub const DEFAULT_PORT: u16 = 3847u16
 pub const MAX_UPLOAD_BYTES: u64 = 256u64 * 1024u64 * 1024u64 // 256 MB per request in v1
 

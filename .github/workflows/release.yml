@@ -14,13 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install Blood 0.0.22
+      - name: Install Blood 0.0.28
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
           sh install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-          "$HOME/.blood/bin/blood" toolchain install 0.0.22
-          "$HOME/.blood/bin/blood" toolchain default 0.0.22
+          "$HOME/.blood/bin/blood" toolchain install 0.0.28
+          "$HOME/.blood/bin/blood" toolchain default 0.0.28
           "$HOME/.blood/bin/blood" pkg fetch
       - name: Build Linux x86_64 binary
         run: |
@@ -39,13 +39,13 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install Blood 0.0.22
+      - name: Install Blood 0.0.28
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
           sh install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-          "$HOME/.blood/bin/blood" toolchain install 0.0.22
-          "$HOME/.blood/bin/blood" toolchain default 0.0.22
+          "$HOME/.blood/bin/blood" toolchain install 0.0.28
+          "$HOME/.blood/bin/blood" toolchain default 0.0.28
           "$HOME/.blood/bin/blood" pkg fetch
       - name: Build macOS binary
         run: |
@@ -65,11 +65,11 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
-      - name: Build Windows .exe (experimental Blood 0.0.22)
+      - name: Build Windows .exe (experimental Blood 0.0.28)
         shell: pwsh
         run: |
-          Write-Host "Windows Blood 0.0.22 installer is experimental; see https://github.com/anomalyco/blood/releases"
-          $zip = "https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-windows-x86_64.zip"
+          Write-Host "Windows Blood 0.0.28 installer is experimental; see https://github.com/anomalyco/blood/releases"
+          $zip = "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-windows-x86_64.zip"
           Invoke-WebRequest -Uri $zip -OutFile blood.zip
           Expand-Archive blood.zip -DestinationPath "$env:USERPROFILE\.blood"
           $bin = Get-ChildItem -Path "$env:USERPROFILE\.blood" -Recurse -Filter "blood.exe" | Select-Object -First 1

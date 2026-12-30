@@ -370,14 +370,14 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
   <div class="wrap hero">
     <div class="status-pill">
       <span class="dot"></span>
-      <span>v0.1.0 · Home Wi-Fi Only · Zero Cloud</span>
+      <span>v0.1.1 · Home Wi-Fi Only · Zero Cloud</span>
     </div>
     <h1>Send photos from your phone to your PC. No WhatsApp.</h1>
     <p class="hero-sub">
       A fast, minimalist photo app built in Blood. Scan a QR code on your Home Wi-Fi and move full-quality photos straight to any folder on your computer.
     </p>
     <div class="hero-actions">
-      <a id="primaryDl" class="btn lg primary" href="https://github.com/Vassity/FastShare/releases/latest">Download FastShare</a>
+      <a id="primaryDl" class="btn lg primary" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-linux-x86_64.tar.gz" download>Download FastShare</a>
       <a class="btn lg" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener noreferrer">View on GitHub</a>
     </div>
     <div class="hero-meta">Works with iPhone, iPad, and Android · Zero extra phone permissions · Original quality up to 256 MB</div>
@@ -467,13 +467,13 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
     <div class="feat-grid">
       <div class="card">
         <div class="feat-tag"><span class="dot"></span>Performance</div>
-        <h3>Instant previews &amp; 4× parallel uploads</h3>
-        <p>Selected photos appear immediately with live progress bars while uploading in parallel. Lightweight cached thumbnails keep scrolling effortless while downloads stay 100% original.</p>
+        <h3>Instant previews, live speed &amp; video thumbs</h3>
+        <p>Selected photos appear immediately with live byte-weighted progress, <strong>MB/s speed, and ETA</strong> across 4× parallel uploads. Cached 320px JPEG thumbnails load for both photos and videos while downloads stay 100% original.</p>
       </div>
       <div class="card">
         <div class="feat-tag">Non-destructive</div>
-        <h3>3 clean gallery views</h3>
-        <p>Switch between <strong>Transfer Order</strong>, <strong>By Date</strong>, and <strong>By Device</strong> inside FastShare without changing a single folder inside your phone.</p>
+        <h3>3 clean gallery views + stats strip</h3>
+        <p>Switch between <strong>Transfer Order</strong>, <strong>By Date</strong>, and <strong>By Device</strong> with a compact stats strip, hover metadata scrim, and lightbox <strong>1× / 2× zoom &amp; Copy Image</strong> — without touching folders inside your phone.</p>
       </div>
       <div class="card">
         <div class="feat-tag">Safety first</div>
@@ -521,7 +521,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
 <section id="download" style="border-bottom:none">
   <div class="wrap">
     <div class="sec-label">Download</div>
-    <h2>Get FastShare v0.1.0</h2>
+    <h2>Get FastShare v0.1.1</h2>
     <p class="sec-sub">Pick your computer below. Phones connect automatically by scanning the QR code — no app store download needed.</p>
     <div class="dl-grid">
       <div class="card dl-card">
@@ -529,28 +529,28 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
           <div class="dl-head"><h3>Linux</h3><span class="dl-badge ok">Ready</span></div>
           <p style="margin-top:8px">Single native binary for x86-64. Includes the optional LAN-only <code>ufw</code> firewall helper script.</p>
         </div>
-        <a class="btn primary" href="https://github.com/Vassity/FastShare/releases/latest">Download for Linux</a>
+        <a class="btn primary" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-linux-x86_64.tar.gz" download>Download for Linux</a>
       </div>
       <div class="card dl-card">
         <div>
           <div class="dl-head"><h3>macOS</h3><span class="dl-badge ok">Supported</span></div>
           <p style="margin-top:8px">Apple Silicon native build with automatic Wi-Fi IP detection and Finder Trash support.</p>
         </div>
-        <a class="btn" href="https://github.com/Vassity/FastShare/releases/latest">Download for macOS</a>
+        <a class="btn" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-macos-arm64.tar.gz" download>Download for macOS</a>
       </div>
       <div class="card dl-card">
         <div>
           <div class="dl-head"><h3>Windows (.exe)</h3><span class="dl-badge exp">Experimental</span></div>
-          <p style="margin-top:8px">Blood's Windows target is currently experimental in 0.x — check GitHub Releases for the latest automated build.</p>
+          <p style="margin-top:8px">Direct Windows x86-64 executable (<code>.exe</code>) built natively via GitHub Actions.</p>
         </div>
-        <a class="btn" href="https://github.com/Vassity/FastShare/releases/latest">Check Windows Build</a>
+        <a class="btn" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-windows-x86_64.exe" download>Download .exe</a>
       </div>
     </div>
 
     <p class="hero-meta" style="text-align:left;margin-top:14px">Every Linux and macOS release includes a <code>.sha256</code> checksum file so you can verify download integrity before running.</p>
 
     <details class="src-box">
-      <summary>Developers: build from source with Blood 0.0.22</summary>
+      <summary>Developers: build from source with Blood 0.0.28</summary>
       <pre>git clone https://github.com/Vassity/FastShare.git
 cd FastShare
 make build-headless
@@ -575,14 +575,17 @@ make build-headless
 </footer>
 
 <script>
-// Detect OS for primary download label
+// Detect OS for direct instant download
 (function(){
   var ua=navigator.userAgent||"";
+  var linuxUrl="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-linux-x86_64.tar.gz";
+  var macUrl="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-macos-arm64.tar.gz";
+  var winUrl="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-windows-x86_64.exe";
   var el=document.getElementById("primaryDl");
   if(!el)return;
-  if(/Win/i.test(ua))el.textContent="Download for Windows (Experimental)";
-  else if(/Mac/i.test(ua))el.textContent="Download for macOS";
-  else if(/Linux/i.test(ua))el.textContent="Download for Linux";
+  if(/Win/i.test(ua)){el.textContent="Download for Windows (.exe)";el.href=winUrl;}
+  else if(/Mac/i.test(ua)){el.textContent="Download for macOS";el.href=macUrl;}
+  else{el.textContent="Download for Linux";el.href=linuxUrl;}
 })();
 
 // Interactive tab toggle inside the Orca window preview (actually regroups tiles)

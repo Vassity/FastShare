@@ -18,13 +18,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install Blood 0.0.22
+      - name: Install Blood 0.0.28
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
           sh install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-          "$HOME/.blood/bin/blood" toolchain install 0.0.22
-          "$HOME/.blood/bin/blood" toolchain default 0.0.22
+          "$HOME/.blood/bin/blood" toolchain install 0.0.28
+          "$HOME/.blood/bin/blood" toolchain default 0.0.28
           "$HOME/.blood/bin/blood" pkg fetch
       - name: Typecheck, Test & Build
         run: |

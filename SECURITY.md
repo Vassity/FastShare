@@ -2,7 +2,7 @@
 
 > [!WARNING]
 > **Home Wi-Fi Only (v0.1)**
-> FastShare v0.1 is built with **[Blood `0.0.22`](https://github.com/anomalyco/blood)**, which is **pre-alpha** with unaudited networking/TLS primitives.
+> FastShare v0.1 is built with **[Blood `0.0.28`](https://github.com/anomalyco/blood)**, which is **pre-alpha** with unaudited networking/TLS primitives.
 > **Do not expose FastShare directly to the public internet or forward ports on your router.**
 > Remote/5G access is planned for a future version using an audited encrypted tunnel (see [docs/ROADMAP_5G.md](docs/ROADMAP_5G.md)).
 

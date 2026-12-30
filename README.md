@@ -8,8 +8,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0-1f1f22?style=flat-square" alt="Version 0.1.0" />
-  <img src="https://img.shields.io/badge/language-Blood_0.0.22-1f1f22?style=flat-square" alt="Blood 0.0.22" />
+  <img src="https://img.shields.io/badge/version-0.1.1-1f1f22?style=flat-square" alt="Version 0.1.1" />
+  <img src="https://img.shields.io/badge/language-Blood_0.0.28-1f1f22?style=flat-square" alt="Blood 0.0.28" />
   <img src="https://img.shields.io/badge/network-Home_Wi--Fi_Only-4cc38a?style=flat-square" alt="Home Wi-Fi Only" />
   <img src="https://img.shields.io/badge/license-MIT-1f1f22?style=flat-square" alt="MIT License" />
 </p>
@@ -49,7 +49,7 @@
 
 ### 1. Build & Run (PC)
 
-Requires [Blood `0.0.22`](https://github.com/anomalyco/blood) (`~/.blood/bin/blood`):
+Requires [Blood `0.0.28`](https://github.com/anomalyco/blood) (`~/.blood/bin/blood`):
 
 ```bash
 git clone https://github.com/Vassity/FastShare.git

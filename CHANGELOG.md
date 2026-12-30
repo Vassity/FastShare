@@ -2,7 +2,10 @@
 
 All notable changes to FastShare are documented here.
 
-## [Unreleased]
+## [0.1.1] - 2026-12-30
+
+### Toolchain & Build
+- Upgraded Blood toolchain from `0.0.22` to `0.0.28` across `package.blood` (with required `Grant.source: .Blood`), `package.lock` (16 verified dependencies), CI/release workflows, docs, and download site.
 
 ### Security
 - Replaced query-string media auth (`?h=` / `?k=`) with `HttpOnly; SameSite=Strict; Path=/api/media` session cookies (`POST /api/auth/session` and `POST /api/auth/logout`) so secrets never appear in `<img>`, `<video>`, or Download URLs (header auth remains supported for iOS Shortcuts and API clients).
