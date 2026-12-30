@@ -27,7 +27,7 @@ jobs:
           make build-headless
           tar -czf FastShare-linux-x86_64.tar.gz -C dist fastshare -C .. scripts/setup-firewall.sh README.md LICENSE
       - name: Upload Linux release asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: FastShare-linux-x86_64.tar.gz
@@ -49,7 +49,7 @@ jobs:
           make build-headless
           tar -czf FastShare-macos-arm64.tar.gz -C dist fastshare -C .. README.md LICENSE
       - name: Upload macOS release asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: FastShare-macos-arm64.tar.gz
@@ -71,7 +71,7 @@ jobs:
           & $bin.FullName pkg fetch
           & $bin.FullName build fastshare.main -o FastShare-windows-x86_64.exe
       - name: Upload Windows .exe release asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/') && success()
         with:
           files: FastShare-windows-x86_64.exe
