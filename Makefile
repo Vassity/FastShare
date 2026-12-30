@@ -32,11 +32,15 @@ build-headless:
 	BLOOD_CC="$(BLOOD_CC)" $(BLOOD) build fastshare.main -o dist/fastshare
 
 verify-js:
-	@python3 -c 'import re,sys,subprocess,tempfile; s=open("src/web_page.blood",encoding="utf-8").read(); m=re.search(r"<script>([\s\S]*?)</script>",s); sys.exit("missing script tag") if not m else None; tf=tempfile.NamedTemporaryFile("w",suffix=".js",delete=False,encoding="utf-8"); tf.write(m.group(1)); tf.close(); rc=subprocess.call(["node","--check",tf.name]); import os; os.unlink(tf.name); sys.exit(rc)'
-	@echo "ok: embedded JS syntax valid"
+	@python3 -c 'import os,re,subprocess,sys,tempfile; files=["src/web_page.blood","site/index.html"]; total=0; [((blocks:=re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>",open(p,encoding="utf-8").read())) or sys.exit("missing script tag in "+p), [((tf:=tempfile.NamedTemporaryFile("w",suffix=".js",delete=False,encoding="utf-8")), tf.write(code), tf.close(), rc:=subprocess.call(["node","--check",tf.name]), os.unlink(tf.name), rc!=0 and sys.exit("JS syntax error in "+p)) for code in blocks], total:=total+len(blocks)) for p in files]; print(f"ok: {total} embedded JS block(s) valid across {len(files)} files")'
 
 verify-secrets:
-	@if command -v gitleaks >/dev/null 2>&1; then gitleaks git --redact -v; else echo "gitleaks not installed (skipping)"; fi
+	@if command -v gitleaks >/dev/null 2>&1; then \
+		gitleaks git --redact -v && \
+		python3 -c 'import os,shutil,subprocess,sys,tempfile; files=subprocess.check_output(["git","ls-files","-z"]).decode().split("\0"); tmp=tempfile.mkdtemp(prefix="fs_leak_"); \
+		[None for f in files if f and os.path.isfile(f) and (os.makedirs(os.path.join(tmp,os.path.dirname(f)),exist_ok=True) or shutil.copy2(f,os.path.join(tmp,f)))]; \
+		rc=subprocess.call(["gitleaks","dir","--redact","--no-banner",tmp]); shutil.rmtree(tmp); sys.exit(rc)'; \
+	else echo "gitleaks not installed (skipping)"; fi
 
 run:
 	BLOOD_CC="$(WGPU_CC)" $(BLOOD) run

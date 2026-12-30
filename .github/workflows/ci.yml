@@ -17,7 +17,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Blood 0.0.22
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
@@ -26,10 +26,11 @@ jobs:
           "$HOME/.blood/bin/blood" toolchain install 0.0.22
           "$HOME/.blood/bin/blood" toolchain default 0.0.22
           "$HOME/.blood/bin/blood" pkg fetch
-      - name: Typecheck & Test
+      - name: Typecheck, Test & Build
         run: |
           make check
           make test
+          make build-headless
       - name: Verify embedded web JS syntax & synced assets
         run: |
           make verify-js
@@ -38,10 +39,10 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Run gitleaks on git history
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

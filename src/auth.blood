@@ -32,16 +32,28 @@ pub fn random_hex(n_bytes: u64) -> str needs { std.sys.Random } {
     bytes_to_hex(raw.view_of())
 }
 
-/// Generates a random 6-digit pairing PIN (000000..999999; fails closed to `""` on RNG error).
+/// Generates a uniform random 6-digit pairing PIN (000000..999999; rejection-sampled, fails closed to `""`).
 pub fn random_pin() -> str needs { std.sys.Random } {
-    let raw = std.sys.Random.bytes(4u64) catch {
-        std.os.Errno { .. } => return "",
+    let code: u64 = 0u64
+    let found = false
+    for _ in 0..16u64 {
+        let raw = std.sys.Random.bytes(4u64) catch {
+            std.os.Errno { .. } => return "",
+        }
+        let val: u64 = raw[0].to_u64() |
+                       (raw[1].to_u64() << 8u64) |
+                       (raw[2].to_u64() << 16u64) |
+                       (raw[3].to_u64() << 24u64)
+        // Reject upper tail >= 4_294 * 1_000_000 to eliminate modulo bias.
+        if val < 4294000000u64 {
+            code = val % 1000000u64
+            found = true
+            break
+        }
     }
-    let val: u64 = raw[0].to_u64() |
-                   (raw[1].to_u64() << 8u64) |
-                   (raw[2].to_u64() << 16u64) |
-                   (raw[3].to_u64() << 24u64)
-    let code = val % 1000000u64
+    if !found {
+        return ""
+    }
     let s = "${code}"
     let out = std.bytes.Bytes.with_capacity(6u64)
     for _ in s.len()..6u64 {
@@ -131,9 +143,21 @@ pub fn consume_issued_token(mut req: FastShare.model.PairRequest) -> str {
     tok
 }
 
-/// Drops expired, rejected, and already-claimed pairing requests to keep memory flat.
+/// Drops expired, rejected, and already-claimed pairing requests (skips allocation when nothing drops).
 pub fn prune_pending(mut pending: Vec<FastShare.model.PairRequest>, now_ms: u64) {
-    let active = Vec.new<FastShare.model.PairRequest>()
+    let any_drop = false
+    for i in 0..pending.len() {
+        let p = pending[i]
+        let consumed = p.approved && p.issued_token.is_empty()
+        if now_ms > p.expires_at_ms || p.rejected || consumed {
+            any_drop = true
+            break
+        }
+    }
+    if !any_drop {
+        return
+    }
+    let active = Vec.with_capacity<FastShare.model.PairRequest>(pending.len())
     for i in 0..pending.len() {
         let p = pending[i]
         let consumed = p.approved && p.issued_token.is_empty()

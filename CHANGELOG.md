@@ -5,28 +5,42 @@ All notable changes to FastShare are documented here.
 ## [Unreleased]
 
 ### Security
+- Replaced query-string media auth (`?h=` / `?k=`) with `HttpOnly; SameSite=Strict; Path=/api/media` session cookies (`POST /api/auth/session` and `POST /api/auth/logout`) so secrets never appear in `<img>`, `<video>`, or Download URLs (header auth remains supported for iOS Shortcuts and API clients).
+- Added same-host `Origin` verification on state-changing `POST` requests, `Cache-Control: no-store` on HTML responses, and Slowloris protection via `http.Config.read_progress_ms = 15000`.
+- Created `.fastshare/` subdirectories and the user config directory with owner-only `0700` permissions; persisted metadata files write atomically with `0600` mode on creation.
+- Validated LAN IPv4 addresses strictly (4 numeric octets, rejecting `0.*`, `127.*`, `169.254.*`, and preferring RFC 1918 subnets) and used rejection sampling in `random_pin()` to eliminate modulo bias.
+- Added `NoFollow` symlink protection and a 16 MB image fallback cap on `GET /api/media/{id}/thumb` (videos without a cached thumbnail now return `404` instead of reading full video bytes).
 - Eliminated all `sh -c` shell interpolation and predictable `/tmp` files in `open_folder`, `move_to_trash`, `detect_lan_ip`, and `pick_folder_native` by invoking OS binaries directly with `argv` and capturing stdout.
-- Hardened `is_safe_folder_path`, added `is_safe_single_filename`, and validated `--dir` CLI arguments.
+- Hardened `is_safe_folder_path`, added `is_safe_single_filename`, and validated `--dir` / `--port` CLI arguments with clear stderr warnings.
 - Sanitized `Content-Disposition` filenames against header-breaking characters (`"`, `;`, `\r`, `\n`, `/`, `\`).
 - Added one-time pairing token delivery (clears `issued_token` from server memory immediately after claim) and fail-closed RNG checks on approve and QR rotate routes.
 - Added `Content-Security-Policy` and `X-Frame-Options: DENY` headers on the embedded app and landing site (`site/vercel.json`).
-- Expanded `.gitignore` for common credential/editor patterns and added CI `gitleaks` secret scanning, Dependabot for GitHub Actions, and `node --check` validation of embedded web JS.
+- Expanded `.gitignore` for common credential/editor patterns and added CI `gitleaks` secret scanning, `make build-headless` CI gating, Dependabot for GitHub Actions, `.sha256` release checksum files, and `node --check` validation across all embedded JS blocks (`src/web_page.blood` and `site/index.html`).
 
 ### Performance
+- Removed byte-by-byte upload/thumbnail copy loops and double atomic `.part` writes by calling zero-copy `std.sys.Fs.write_durable` (uploads) and `std.sys.Fs.write_atomic` (thumbnails) directly on borrowed request bytes.
+- Added an in-memory `thumb_ids` set (zero per-poll `stat` syscalls), merged double mutex locks on ETag checks, serialized `save_index` / `hidden.txt` writes outside the main state mutex with revision ordering, and switched JSON response encoding to direct span-buffered `push_escaped` / `push_quoted` writers.
+- Fixed persisted `created_at_ms` / `last_seen_ms` timestamps to use `std.sys.Clock.wall()` while keeping `Clock.now()` for in-memory pairing TTLs.
 - Added HTTP `Range` (`206 Partial Content`), `Accept-Ranges: bytes`, `HEAD`, and `ETag` / `If-None-Match` (`304 Not Modified`) support for media downloads, thumbnails, and state polling.
 - Moved `POST /api/media/{id}/thumb` disk writes outside the global mutex and fixed a parallel upload filename overwrite race using `in_flight_names` reservation plus Phase-3 SHA-256 re-check.
 - Optimized `scan_existing_media` with O(1) name/hash/hidden sets and a 32-byte magic-byte prefix read before loading full files into RAM.
-- Switched `view_by_date` / `view_by_device_type` to O(N) `Map` grouping (with descending chronological date sort).
+- Switched `view_by_date` / `view_by_device_type` to O(N) `Map` grouping with deterministic sorting (descending dates, ascending device/type labels).
 - Fixed browser blob URL memory leaks by caching only tiny 320px JPEG thumbnails and revoking unused object URLs.
 - Replaced eager gallery `<video>` fetches with lightweight poster thumbnails and lazy lightbox playback, switched multi-select toggles to in-place DOM updates, and parallelized batch hide/delete actions.
 
 ### UI & UX
+- Loaded cached video poster thumbnails on PC and reloaded phones via `has_thumb` (no more grey fallback boxes for uploaded videos).
+- Added a compact Gallery Stats Strip (`photos · videos · total size`), tile hover/focus metadata scrim, byte-weighted upload speed & ETA telemetry, lightbox `1× / 2×` zoom (`Click` / `Z`), PC **Copy Image** button, and lightbox keyboard hint footer.
+- Added keyboard-accessible gallery tiles (`role="button"`, `tabindex="0"`, `Enter`/`Space`), `Escape` clearing the focused search bar, and alphabetical `By Device` group ordering.
+- Redesigned the native Blood desktop window (`src/ui_app.blood`) with the monochrome **Orca dark** palette, left sidebar rail, live status/storage summary card, and color-coded `Photo`/`Video` & `Copy`/`Move` pills.
 - Added gallery search, `All / Photos / Videos` filter, active device filter chip, `Select All / Clear All`, `Open Folder` button on PC, mobile `Disconnect` button, touch swipe navigation in the lightbox, Enter-key form submit, video play overlay, HEIC non-Safari lightbox hint, broken-image fallback, and PWA manifest/icon (`/manifest.webmanifest`, `/icon.svg`).
 - Removed `user-scalable=no` from viewport meta and added `:focus-visible`, ARIA attributes, and `prefers-reduced-motion` support.
-- Updated landing site (`site/index.html`) interactive preview tabs to actually regroup tiles by **Order**, **Date**, and **Device**, and added OpenGraph/Twitter meta tags.
+- Updated landing site (`site/index.html`) interactive preview tabs to actually regroup tiles by **Order**, **Date**, and **Device**, added `noreferrer` on footer links, noted SHA-256 release verification, and added OpenGraph/Twitter meta tags.
 
 ### Fixes
 - Replaced limited 9-escape `decode_pct_simple` with full RFC 3986 `percent_decode` for Unicode filenames.
+- Added FreeDesktop `.trashinfo` metadata writing to the pure XDG Trash fallback and preserved `XDG_CONFIG_HOME` when resolving `folder.txt`.
+- Removed stale hashes from `hidden.txt` when a previously hidden file is explicitly re-uploaded, and hardened `startPhonePair` polling against transient Wi-Fi blips (matching the 5-minute TTL).
 - Fixed XDG Trash fallback collisions so identically named files moved to Trash don't overwrite each other.
 - Fixed native `ui_app.blood` pending banner filtering, redundant tab-switch disk reads, and raw media kind labels.
 - Accepted optional validated port argument in `scripts/setup-firewall.sh`.

@@ -11,9 +11,11 @@ pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, host_key: st
     let http_cfg = http.Config {
         max_body: cfg.max_upload_bytes,
         idle_ms: 180000u64,
+        read_progress_ms: 15000u64,
         write_ms: 60000u64,
     }
-    let served = provide { FastShare.server.FastShareHttp(cfg, qr_token, host_key, move idx) } {
+    let initial_thumbs = FastShare.store.scan_thumb_ids(cfg.storage_dir)
+    let served = provide { FastShare.server.FastShareHttp(cfg, qr_token, host_key, move idx, move initial_thumbs) } {
         try {
             http.serve_with(
                 cfg.port,
@@ -44,7 +46,9 @@ pub fn main() -> u8 {
         let today = FastShare.config.today_ymd()
         let added = FastShare.store.scan_existing_media_with_limit(cfg.storage_dir, mut idx, today, cfg.max_upload_bytes)
         if added > 0u64 {
-            let _ = FastShare.store.save_index(cfg.storage_dir, idx) catch { std.sys.IoError { .. } => () }
+            let _ = FastShare.store.save_index(cfg.storage_dir, idx) catch {
+                std.sys.IoError { .. } => std.sys.Stdio.eprintln("fastshare: warning: failed to save scanned index.json"),
+            }
         }
         let qr_token = FastShare.auth.random_hex(12u64)
         let host_key = FastShare.auth.random_hex(24u64)

@@ -82,12 +82,12 @@ test "store views organize non-destructively in all 3 tabs" {
     assert t2[0].items.len() == 2
     assert t2[1].label == "2026-12-24"
 
-    // Tab 3: grouped by device + type
+    // Tab 3: grouped by device + type (sorted alphabetically)
     let t3 = FastShare.store.view_by_device_type(idx)
     assert t3.len() == 3
     assert t3[0].label == "Android • Photos"
-    assert t3[1].label == "iPhone • Videos"
-    assert t3[2].label == "iPhone • Photos"
+    assert t3[1].label == "iPhone • Photos"
+    assert t3[2].label == "iPhone • Videos"
 
     // Dedupe lookup
     assert FastShare.store.find_by_sha256(idx, "h2").is_some()
@@ -257,5 +257,115 @@ test "scan_existing_media_with_limit skips files exceeding size cap" {
         let added = FastShare.store.scan_existing_media_with_limit(base, mut idx, "2026-12-30", 6u64)
         assert added == 0u64
         assert idx.items.is_empty()
+    }
+}
+
+test "is_usable_lan_ipv4 validates strict IPv4 octets and prefers RFC 1918" {
+    assert FastShare.config.is_usable_lan_ipv4("192.168.1.42")
+    assert FastShare.config.is_usable_lan_ipv4("10.0.0.5")
+    assert FastShare.config.is_usable_lan_ipv4("172.16.0.1")
+    assert !FastShare.config.is_usable_lan_ipv4("0.0.0.0")
+    assert !FastShare.config.is_usable_lan_ipv4("127.0.0.1")
+    assert !FastShare.config.is_usable_lan_ipv4("169.254.1.2")
+    assert !FastShare.config.is_usable_lan_ipv4("foo.bar")
+    assert !FastShare.config.is_usable_lan_ipv4("999.1.1.1")
+    assert !FastShare.config.is_usable_lan_ipv4("192.168.1")
+    assert FastShare.config.is_private_lan_ipv4("192.168.0.10")
+    assert FastShare.config.is_private_lan_ipv4("10.20.30.40")
+    assert FastShare.config.is_private_lan_ipv4("172.24.0.1")
+    assert !FastShare.config.is_private_lan_ipv4("172.32.0.1")
+    assert !FastShare.config.is_private_lan_ipv4("8.8.8.8")
+}
+
+test "json_util push_escaped and push_quoted match escape and q" {
+    let out = std.bytes.Bytes.new()
+    FastShare.json_util.push_escaped(mut out, "hello \"world\"\\next\n\r\t!")
+    let s = out.to_str() catch { std.Malformed { .. } => "" }
+    assert s == "hello \\\"world\\\"\\\\next\\n\\r\\t!"
+
+    let qout = std.bytes.Bytes.new()
+    FastShare.json_util.push_quoted(mut qout, "café \"1\"")
+    let qs = qout.to_str() catch { std.Malformed { .. } => "" }
+    assert qs == "\"café \\\"1\\\"\""
+}
+
+test "random_pin produces 6 ASCII digits" {
+    provide { std.sys.Host } {
+        for _ in 0..50u64 {
+            let pin = FastShare.auth.random_pin()
+            assert pin.len() == 6u64
+            let raw: [u8] = pin
+            for j in 0..6u64 {
+                assert raw[j] >= 48 && raw[j] <= 57
+            }
+        }
+    }
+}
+
+test "prune_pending keeps active requests without dropping valid items" {
+    let p1 = FastShare.auth.create_pair_request("good", "good", "Phone A", "r1", "111111", 1000)
+    let p2 = FastShare.auth.create_pair_request("good", "good", "Phone B", "r2", "222222", 1000)
+    let .Some(a) = p1 else { assert false; return }
+    let .Some(b) = p2 else { assert false; return }
+    let queue: Vec<FastShare.model.PairRequest> = [a, b]
+    FastShare.auth.prune_pending(mut queue, 1500)
+    assert queue.len() == 2u64
+    queue[0].rejected = true
+    FastShare.auth.prune_pending(mut queue, 1500)
+    assert queue.len() == 1u64
+    assert queue[0].id == "r2"
+}
+
+test "view_by_device_type sorts groups alphabetically" {
+    let idx = FastShare.model.empty_index()
+    idx.items.push(FastShare.model.MediaItem {
+        id: "1", order_seq: 1, filename: "a.jpg", mime_type: "image/jpeg", ext: "jpg",
+        kind_label: "image", size_bytes: 10, sha256: "h1", device_id: "d1",
+        device_name: "Zebra", date_day: "2026-12-30", created_at_ms: 100, transfer_mode: "copy",
+    })
+    idx.items.push(FastShare.model.MediaItem {
+        id: "2", order_seq: 2, filename: "b.mov", mime_type: "video/quicktime", ext: "mov",
+        kind_label: "video", size_bytes: 20, sha256: "h2", device_id: "d2",
+        device_name: "Alpha", date_day: "2026-12-30", created_at_ms: 200, transfer_mode: "copy",
+    })
+    idx.items.push(FastShare.model.MediaItem {
+        id: "3", order_seq: 3, filename: "c.jpg", mime_type: "image/jpeg", ext: "jpg",
+        kind_label: "image", size_bytes: 30, sha256: "h3", device_id: "d2",
+        device_name: "Alpha", date_day: "2026-12-30", created_at_ms: 300, transfer_mode: "copy",
+    })
+    let groups = FastShare.store.view_by_device_type(idx)
+    assert groups.len() == 3u64
+    assert groups[0].label == "Alpha • Photos"
+    assert groups[1].label == "Alpha • Videos"
+    assert groups[2].label == "Zebra • Photos"
+}
+
+test "scan_thumb_ids, remove_hidden, and zero-copy writers work cleanly" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("fastshare_thumb_")?
+        let base = dir.path().clone()
+        defer { dir.close() ?? () }
+        FastShare.store.ensure_dirs(base)?
+
+        let payload: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]
+        let media_path = std.path.join(base, "pic.jpg")
+        let thumb_path = std.path.join(FastShare.store.thumbs_dir(base), "abc123.jpg")
+        let bogus_thumb = std.path.join(FastShare.store.thumbs_dir(base), "ignore.txt")
+        FastShare.media.write_durable_slice(media_path, payload.view_of())?
+        FastShare.media.write_thumb_atomic(thumb_path, payload.view_of())?
+        FastShare.media.write_thumb_atomic(bogus_thumb, payload.view_of())?
+        assert std.sys.Fs.read(media_path)? == payload
+
+        let thumbs = FastShare.store.scan_thumb_ids(base)
+        assert thumbs.contains("abc123")
+        assert !thumbs.contains("ignore")
+        assert thumbs.len() == 1u64
+
+        FastShare.store.add_hidden(base, "hash1")?
+        FastShare.store.add_hidden(base, "hash2")?
+        FastShare.store.remove_hidden(base, "hash1")?
+        let remaining = FastShare.store.load_hidden(base)
+        assert !remaining.contains("hash1")
+        assert remaining.contains("hash2")
     }
 }

@@ -1,32 +1,55 @@
 namespace FastShare.json_util
 
-/// Escapes a UTF-8 string for safe inclusion inside a JSON string literal.
-pub fn escape(s: str) -> str {
-    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
-    for i in 0..s.len() {
-        let ch = s.byte(i)
-        if ch == 34 { // '"'
-            out.push_str("\\\"")
-        } else if ch == 92 { // '\'
-            out.push_str("\\\\")
-        } else if ch == 10 { // '\n'
-            out.push_str("\\n")
-        } else if ch == 13 { // '\r'
-            out.push_str("\\r")
-        } else if ch == 9 { // '\t'
-            out.push_str("\\t")
-        } else if ch < 32 {
-            out.push_byte(32)
-        } else {
-            out.push_byte(ch)
+/// Appends a JSON-escaped UTF-8 string directly into `out`, copying contiguous safe spans.
+pub fn push_escaped(mut out: std.bytes.Bytes, s: str) {
+    let raw: [u8] = s
+    let run_start: u64 = 0u64
+    for i in 0..raw.len {
+        let ch = raw[i]
+        if ch == 34 || ch == 92 || ch == 10 || ch == 13 || ch == 9 || ch < 32 {
+            if i > run_start {
+                out.push_bytes(raw[run_start..i])
+            }
+            if ch == 34 { // '"'
+                out.push_str("\\\"")
+            } else if ch == 92 { // '\'
+                out.push_str("\\\\")
+            } else if ch == 10 { // '\n'
+                out.push_str("\\n")
+            } else if ch == 13 { // '\r'
+                out.push_str("\\r")
+            } else if ch == 9 { // '\t'
+                out.push_str("\\t")
+            } else {
+                out.push_byte(32)
+            }
+            run_start = i + 1u64
         }
     }
+    if run_start < raw.len {
+        out.push_bytes(raw[run_start..raw.len])
+    }
+}
+
+/// Appends a JSON double-quoted, escaped string directly into `out`.
+pub fn push_quoted(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte(34)
+    push_escaped(mut out, s)
+    out.push_byte(34)
+}
+
+/// Escapes a UTF-8 string for safe inclusion inside a JSON string literal.
+pub fn escape(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8u64)
+    push_escaped(mut out, s)
     out.to_str() catch { std.Malformed { .. } => "" }
 }
 
 /// Wraps an escaped value in JSON double quotes.
 pub fn q(s: str) -> str {
-    "\"${escape(s)}\""
+    let out = std.bytes.Bytes.with_capacity(s.len() + 10u64)
+    push_quoted(mut out, s)
+    out.to_str() catch { std.Malformed { .. } => "\"\"" }
 }
 
 test "escape handles JSON control chars" {

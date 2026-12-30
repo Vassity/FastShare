@@ -143,9 +143,40 @@ fn unique_trash_path(trash_files: str, base: str) -> str needs { std.sys.Fs } {
     }
 }
 
+fn trash_pct_encode(path: str) -> str {
+    let hex: str = "0123456789ABCDEF"
+    let raw: [u8] = path
+    let out = std.bytes.Bytes.with_capacity(raw.len + 16u64)
+    for i in 0..raw.len {
+        let b = raw[i]
+        let unreserved = (b >= 65 && b <= 90) || (b >= 97 && b <= 122) ||
+                         (b >= 48 && b <= 57) || b == 45 || b == 46 ||
+                         b == 95 || b == 126 || b == 47
+        if unreserved {
+            out.push_byte(b)
+        } else {
+            out.push_byte(37) // '%'
+            out.push_byte(hex.byte((b >> 4u8).to_u64()))
+            out.push_byte(hex.byte((b & 0x0fu8).to_u64()))
+        }
+    }
+    out.to_str() catch { std.Malformed { .. } => path.clone() }
+}
+
+fn write_trashinfo(trash_root: str, entry_name: str, orig_path: str) needs { std.sys.Clock, std.sys.Fs } {
+    let info_dir = std.path.join(trash_root, "info")
+    let _ = std.sys.Fs.make_dir_all(info_dir) catch { std.sys.IoError { .. } => return }
+    let iso = std.time.format_rfc3339(std.sys.Clock.wall())
+    let del_date = if iso.len() >= 19u64 { iso[0..19].clone() } else { "2026-01-01T00:00:00" }
+    let enc_path = trash_pct_encode(orig_path)
+    let body = "[Trash Info]\nPath=${enc_path}\nDeletionDate=${del_date}\n"
+    let info_path = std.path.join(info_dir, "${entry_name}.trashinfo")
+    let _ = std.sys.Fs.write(info_path, std.bytes.of_str(body)) catch { std.sys.IoError { .. } => () }
+}
+
 /// Safely moves a file to the OS Trash / Recycle Bin (never permanently deletes, never invokes a shell).
-/// Supports Linux (`gio trash`, `trash-put`, XDG Trash fallback) and macOS (`Finder` Trash via argv).
-pub fn move_to_trash(full_path: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+/// Supports Linux (`gio trash`, `trash-put`, XDG Trash + `.trashinfo` fallback) and macOS (`Finder` Trash via argv).
+pub fn move_to_trash(full_path: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
     if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => false }) {
         return false
     }
@@ -178,20 +209,75 @@ pub fn move_to_trash(full_path: str) -> bool needs { std.sys.Env, std.sys.Fs, st
     if home.is_empty() {
         return false
     }
-    let trash_files = std.path.join(std.path.join(std.path.join(home, ".local"), "share"), std.path.join("Trash", "files"))
+    let trash_root = std.path.join(std.path.join(std.path.join(home, ".local"), "share"), "Trash")
+    let trash_files = std.path.join(trash_root, "files")
     let _ = std.sys.Fs.make_dir_all(trash_files) catch { std.sys.IoError { .. } => return false }
     let dst = unique_trash_path(trash_files, path_basename(full_path))
-    try {
+    let moved = try {
         std.sys.Fs.rename(full_path, dst)?
         true
     } catch {
         std.sys.IoError { .. } => false,
     }
+    if moved {
+        write_trashinfo(trash_root, path_basename(dst), full_path)
+    }
+    moved
 }
 
-fn is_usable_lan_ipv4(ip: str) -> bool {
+fn parse_ipv4_octets(ip: str) -> Option<(u64, u64, u64, u64)> {
     let t = ip.trim()
-    !t.is_empty() && !t.starts_with("127.") && t.contains(".")
+    let parts = t.split(".")
+    if parts.len() != 4u64 {
+        return .None
+    }
+    let vals: Vec<u64> = Vec.with_capacity<u64>(4u64)
+    for i in 0..4u64 {
+        let p = parts[i]
+        if p.is_empty() || p.len() > 3u64 {
+            return .None
+        }
+        let raw: [u8] = p
+        for j in 0..raw.len {
+            if raw[j] < 48 || raw[j] > 57 {
+                return .None
+            }
+        }
+        let n = std.num.parse_u64(p) catch {
+            std.Malformed { .. } => return .None,
+            std.Overflow { .. } => return .None,
+        }
+        if n > 255u64 {
+            return .None
+        }
+        vals.push(n)
+    }
+    .Some((vals[0], vals[1], vals[2], vals[3]))
+}
+
+/// Validates a non-loopback, non-link-local, non-unspecified IPv4 address.
+pub fn is_usable_lan_ipv4(ip: str) -> bool {
+    let .Some((a, b, _, _)) = parse_ipv4_octets(ip) else {
+        return false
+    }
+    if a == 0u64 || a == 127u64 {
+        return false
+    }
+    if a == 169u64 && b == 254u64 {
+        return false
+    }
+    true
+}
+
+/// Returns true for private RFC 1918 LAN IPv4 addresses (10.x, 172.16-31.x, 192.168.x).
+pub fn is_private_lan_ipv4(ip: str) -> bool {
+    let .Some((a, b, _, _)) = parse_ipv4_octets(ip) else {
+        return false
+    }
+    if a == 10u64 { return true }
+    if a == 192u64 && b == 168u64 { return true }
+    if a == 172u64 && b >= 16u64 && b <= 31u64 { return true }
+    false
 }
 
 /// Best-effort detection of the primary Home Wi-Fi / LAN IPv4 address (no shell, no temp files).
@@ -210,10 +296,18 @@ pub fn detect_lan_ip() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process }
         let args: Vec<str> = ["-I"]
         let line = run_capture_argv(move bin, move args, 3000000000u64)
         let parts = std.text.split_whitespace(line)
+        let fallback = ""
         for i in 0..parts.len() {
-            if is_usable_lan_ipv4(parts[i]) {
-                return parts[i].trim()
+            let cand = parts[i].trim()
+            if is_private_lan_ipv4(cand) {
+                return cand
             }
+            if fallback.is_empty() && is_usable_lan_ipv4(cand) {
+                fallback = cand
+            }
+        }
+        if !fallback.is_empty() {
+            return fallback
         }
     }
     // macOS fallback (Wi-Fi en0 / Ethernet en1)
@@ -228,8 +322,14 @@ pub fn detect_lan_ip() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     "127.0.0.1"
 }
 
-/// Returns the per-user config file path storing the chosen photo folder.
+/// Returns the per-user config file path storing the chosen photo folder (honors XDG_CONFIG_HOME).
 pub fn folder_config_path() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("XDG_CONFIG_HOME") is .Some(xdg) {
+        let t = xdg.trim()
+        if !t.is_empty() && is_safe_folder_path(t) {
+            return std.path.join(std.path.join(t, "fastshare"), "folder.txt")
+        }
+    }
     let home = home_dir()
     if !home.is_empty() {
         return std.path.join(std.path.join(std.path.join(home, ".config"), "fastshare"), "folder.txt")
@@ -274,14 +374,28 @@ pub fn load_storage_dir() -> str needs { std.sys.Env, std.sys.Fs } {
     default_storage_dir()
 }
 
-/// Persists the user's chosen photo folder path in `~/.config/fastshare/folder.txt`.
+/// Persists the user's chosen photo folder path in `folder_config_path()` (owner-only 0700 dir, 0600 file).
 pub fn save_storage_dir(path: str) needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     let cfg_path = folder_config_path()
     if cfg_path.is_empty() {
         return
     }
     let parent = std.path.parent(cfg_path) catch { std.NotFound { .. } => return }
-    std.sys.Fs.make_dir_all(parent)?
+    if !(std.sys.Fs.exists(parent)?) {
+        let gp = std.path.parent(parent) catch { std.NotFound { .. } => "" }
+        if !gp.is_empty() {
+            std.sys.Fs.make_dir_all(gp)?
+        }
+        try {
+            std.sys.Fs.create_dir_mode(parent, 448u32)? // 0o700 owner-only
+        } catch {
+            std.sys.IoError { .. } => {
+                if !(std.sys.Fs.exists(parent)?) {
+                    std.sys.Fs.make_dir_all(parent)?
+                }
+            },
+        }
+    }
     let raw = std.bytes.of_str(path.trim())
     std.sys.Fs.write(cfg_path, raw)?
 }
@@ -289,13 +403,14 @@ pub fn save_storage_dir(path: str) needs { std.sys.Env, std.sys.Fs } fails { std
 /// Opens a native OS folder picker dialog (zenity / kdialog / macOS osascript) without shell or temp files.
 pub fn pick_folder_native(current: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let safe_cur = if is_safe_folder_path(current) { current.trim() } else { default_storage_dir() }
+    let zen_cur = if safe_cur.ends_with("/") { safe_cur.clone() } else { "${safe_cur}/" }
     let picked = ""
     if std.sys.which("zenity", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
         let args: Vec<str> = [
             "--file-selection",
             "--directory",
             "--title=Choose FastShare Folder",
-            "--filename=${safe_cur}/",
+            "--filename=${zen_cur}",
         ]
         picked = run_capture_argv(move bin, move args, 0u64)
     } else if std.sys.which("kdialog", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
@@ -318,20 +433,30 @@ pub fn load_config(args: Vec<str>) -> AppConfig needs { std.sys.Env, std.sys.Fs,
     let storage = load_storage_dir()
     let port = DEFAULT_PORT
     for i in 0..args.len() {
-        if args[i] == "--dir" && i + 1 < args.len() {
-            let candidate = args[i + 1].trim()
-            if is_safe_folder_path(candidate) {
-                storage = candidate
+        if args[i] == "--dir" {
+            if i + 1u64 >= args.len() {
+                std.sys.Stdio.eprintln("fastshare: --dir requires a folder path")
             } else {
-                std.sys.Stdio.eprintln("fastshare: ignoring unsafe --dir value")
+                let candidate = args[i + 1u64].trim()
+                if is_safe_folder_path(candidate) {
+                    storage = candidate
+                } else {
+                    std.sys.Stdio.eprintln("fastshare: ignoring unsafe --dir value")
+                }
             }
-        } else if args[i] == "--port" && i + 1 < args.len() {
-            let parsed = std.num.parse_u64(args[i + 1]) catch {
-                std.Malformed { .. } => DEFAULT_PORT.to_u64(),
-                std.Overflow { .. } => DEFAULT_PORT.to_u64(),
-            }
-            if parsed > 0u64 && parsed <= 65535u64 {
-                port = parsed.to_u16()
+        } else if args[i] == "--port" {
+            if i + 1u64 >= args.len() {
+                std.sys.Stdio.eprintln("fastshare: --port requires a port number (1-65535)")
+            } else {
+                let parsed = std.num.parse_u64(args[i + 1u64]) catch {
+                    std.Malformed { .. } => 0u64,
+                    std.Overflow { .. } => 0u64,
+                }
+                if parsed > 0u64 && parsed <= 65535u64 {
+                    port = parsed.to_u16()
+                } else {
+                    std.sys.Stdio.eprintln("fastshare: ignoring invalid --port value (using ${DEFAULT_PORT})")
+                }
             }
         }
     }

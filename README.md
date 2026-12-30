@@ -24,14 +24,14 @@
 
 ## Features
 
-- **Minimalist Dark App UI** — clean matte grey/black layout with a desktop left sidebar rail (PC), drag-and-drop uploads, and a thumb-friendly bottom bar (iPhone & Android).
+- **Minimalist Dark App UI** — clean matte grey/black Orca layout across both the web app (left sidebar rail on PC, thumb-friendly bottom bar on phone) and the native desktop window.
 - **One-Tap Launch & Saved Phones** — open straight to your **Saved Phones** list and a **real scannable QR code** (pure inline SVG, zero external CDNs).
 - **Fast Transfers & Instant Previews** —
   - Instant local thumbnail previews appear the millisecond you pick photos.
-  - **4× parallel uploads** over Home Wi-Fi (Blood server handles 5 × 4 MB in under 100 ms locally).
-  - Lightweight **`320px` cached JPEG thumbnails** (for both photos and uploaded videos!) keep the gallery blazing fast while storing and downloading **100% untouched original files** (up to **256 MB** per upload).
+  - **4× parallel uploads** over Home Wi-Fi with live byte-weighted progress, **`MB/s` speed, and ETA** (zero-copy durable atomic writes on the server).
+  - Lightweight **`320px` cached JPEG thumbnails** (shown for both photos and uploaded videos across PC and phone!) keep the gallery blazing fast while storing and downloading **100% untouched original files** (up to **256 MB** per upload).
   - HTTP **`Range` (`206 Partial Content`)**, **`HEAD`**, and **`ETag` / `304 Not Modified`** support for smooth iOS Safari video seeking and near-zero idle polling overhead.
-  - Gallery **search**, **Photos/Videos filter**, **Select All**, active device filter chip, **Open Folder** button, phone **Disconnect** button, and touch-swipe fullscreen viewer (`←` / `→` / `Esc` / `Delete`).
+  - Compact **Gallery Stats Strip** (`photos · videos · total size`), tile **hover metadata scrim**, gallery **search**, **Photos/Videos filter**, **Select All**, active device filter chip, **Open Folder** button, phone **Disconnect** button, keyboard-accessible tiles, and touch-swipe fullscreen viewer with **`1× / 2×` zoom**, PC **Copy Image**, and keyboard shortcuts (`←` / `→` / `Z` / `Esc` / `Delete`).
   - **PWA manifest & app icon** (`/manifest.webmanifest`, `/icon.svg`) so **Add to Home Screen** looks and feels like a real app.
 - **3 Non-Destructive Display Tabs** *(never alters folders inside your phone)*:
   1. **Transfer Order** — exact sequence photos arrived.

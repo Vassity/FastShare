@@ -14,12 +14,13 @@
 2. **Pairing & Device Authorization**
    - Ephemeral random pairing token passed via URL `#fragment` (never leaked in server logs or `Referer` headers).
    - Separate PC-only ephemeral `host_key` required for approving/denying phones, revoking devices, rotating the QR code, and deleting files from disk. Automatically stripped from the browser address bar on load.
-   - Constant-time token comparison (`ct_eq`).
-   - 6-digit PIN shown on both phone and PC with explicit **Approve** / **Deny** on the PC.
+   - Browser media/download/thumbnail requests authenticate via **`HttpOnly; SameSite=Strict; Path=/api/media`** session cookies (`POST /api/auth/session` / `POST /api/auth/logout`), keeping secrets out of URL query strings, browser history, and download metadata. Header auth (`X-FastShare-Key`, `X-FastShare-Host`, `Authorization: Bearer`) remains available for iOS Shortcuts and API scripts.
+   - State-changing `POST` requests validate the browser `Origin` header against `Host` when present, and the HTTP server sets `read_progress_ms` (`15s`) against slow-drip clients.
+   - Constant-time token comparison (`ct_eq`) and rejection-sampled 6-digit PIN generation (`random_pin`).
    - Pending pairing requests expire after **5 minutes**, and approved session tokens use **one-time delivery** (cleared from server memory on first retrieval).
-   - Session tokens are stored hashed with **SHA-256** (`.fastshare/index.json`).
-   - Clicking **Disconnect** revokes a device immediately (`401 Unauthorized` on subsequent requests).
-   - The web UI serves strict security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`).
+   - Session tokens are stored hashed with **SHA-256** (`.fastshare/index.json` inside `0700` owner-only `.fastshare/` directories).
+   - Clicking **Disconnect** revokes a device immediately (`401 Unauthorized` on subsequent requests) and clears its session cookie.
+   - The web UI serves strict security headers (`Cache-Control: no-store`, `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`).
 3. **Strict Media-Only Validation**
    - Every upload (and thumbnail upload, capped at 256 KB) is inspected by leading magic bytes before saving.
    - Allowed: `JPEG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, `AVIF`, `MP4`, `MOV`, `M4V`.

@@ -48,151 +48,240 @@ fn sync_from_store(mut s: UiState) needs { std.sys.Fs } {
     s.status_line = "Synced ${s.index.items.len()} item(s) • Home Wi-Fi only (v1)"
 }
 
-fn c_bg() -> ui.Color { ui.Color { r: 0.055, g: 0.067, b: 0.090, a: 1.0 } }
-fn c_card() -> ui.Color { ui.Color { r: 0.086, g: 0.106, b: 0.141, a: 1.0 } }
-fn c_surface() -> ui.Color { ui.Color { r: 0.129, g: 0.157, b: 0.208, a: 1.0 } }
-fn c_border() -> ui.Color { ui.Color { r: 0.196, g: 0.231, b: 0.294, a: 1.0 } }
-fn c_accent() -> ui.Color { ui.Color { r: 0.184, g: 0.506, b: 0.969, a: 1.0 } }
-fn c_accent_hi() -> ui.Color { ui.Color { r: 0.278, g: 0.580, b: 1.000, a: 1.0 } }
-fn c_green() -> ui.Color { ui.Color { r: 0.180, g: 0.627, b: 0.263, a: 1.0 } }
-fn c_amber() -> ui.Color { ui.Color { r: 0.824, g: 0.600, b: 0.133, a: 1.0 } }
-fn c_red() -> ui.Color { ui.Color { r: 0.863, g: 0.208, b: 0.208, a: 1.0 } }
-fn c_white() -> ui.Color { ui.Color { r: 0.957, g: 0.969, b: 0.984, a: 1.0 } }
-fn c_muted() -> ui.Color { ui.Color { r: 0.600, g: 0.647, b: 0.725, a: 1.0 } }
+// Linear RGBA palette matching the Orca monochrome dark theme (#0f0f10 / #131315 / #17171a / #ececef).
+fn c_bg() -> ui.Color { ui.Color { r: 0.005, g: 0.005, b: 0.005, a: 1.0 } }
+fn c_rail() -> ui.Color { ui.Color { r: 0.007, g: 0.007, b: 0.008, a: 1.0 } }
+fn c_surface() -> ui.Color { ui.Color { r: 0.009, g: 0.009, b: 0.010, a: 1.0 } }
+fn c_elev() -> ui.Color { ui.Color { r: 0.014, g: 0.014, b: 0.016, a: 1.0 } }
+fn c_hover() -> ui.Color { ui.Color { r: 0.021, g: 0.021, b: 0.025, a: 1.0 } }
+fn c_border() -> ui.Color { ui.Color { r: 0.020, g: 0.020, b: 0.023, a: 1.0 } }
+fn c_border_hi() -> ui.Color { ui.Color { r: 0.044, g: 0.044, b: 0.055, a: 1.0 } }
+fn c_fg() -> ui.Color { ui.Color { r: 0.839, g: 0.839, b: 0.863, a: 1.0 } }
+fn c_fg_hover() -> ui.Color { ui.Color { r: 0.701, g: 0.701, b: 0.745, a: 1.0 } }
+fn c_muted() -> ui.Color { ui.Color { r: 0.270, g: 0.270, b: 0.305, a: 1.0 } }
+fn c_dim() -> ui.Color { ui.Color { r: 0.100, g: 0.100, b: 0.122, a: 1.0 } }
+fn c_green() -> ui.Color { ui.Color { r: 0.072, g: 0.546, b: 0.254, a: 1.0 } }
+fn c_amber() -> ui.Color { ui.Color { r: 0.784, g: 0.479, b: 0.054, a: 1.0 } }
+fn c_amber_bg() -> ui.Color { ui.Color { r: 0.011, g: 0.010, b: 0.007, a: 1.0 } }
+fn c_red() -> ui.Color { ui.Color { r: 0.784, g: 0.086, b: 0.070, a: 1.0 } }
+fn c_red_bg() -> ui.Color { ui.Color { r: 0.010, g: 0.006, b: 0.006, a: 1.0 } }
+fn c_red_border() -> ui.Color { ui.Color { r: 0.042, g: 0.017, b: 0.017, a: 1.0 } }
 
-fn draw_item_row(mut v: ui.View<Msg>, key: str, it: FastShare.model.MediaItem, row_st: ui.StyleId, name_st: ui.StyleId, meta_st: ui.StyleId) {
+fn total_storage_bytes(idx: FastShare.model.IndexData) -> u64 {
+    let total: u64 = 0u64
+    for i in 0..idx.items.len() {
+        total += idx.items[i].size_bytes
+    }
+    total
+}
+
+fn active_device_count(idx: FastShare.model.IndexData) -> u64 {
+    let n: u64 = 0u64
+    for i in 0..idx.devices.len() {
+        if !idx.devices[i].revoked {
+            n += 1u64
+        }
+    }
+    n
+}
+
+fn pending_request_count(pending: Vec<FastShare.model.PairRequest>) -> u64 {
+    let n: u64 = 0u64
+    for i in 0..pending.len() {
+        if !pending[i].approved && !pending[i].rejected {
+            n += 1u64
+        }
+    }
+    n
+}
+
+fn draw_item_row(
+    mut v: ui.View<Msg>,
+    key: str,
+    it: FastShare.model.MediaItem,
+    row_st: ui.StyleId,
+    name_st: ui.StyleId,
+    meta_st: ui.StyleId,
+    pill_photo_st: ui.StyleId,
+    pill_video_st: ui.StyleId,
+    pill_mode_st: ui.StyleId,
+) {
     v.row(key, ui.Box { w: .Fill, align: .Center, gap: 10.0, style: row_st }) { mut v =>
         v.col("${key}_info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             v.text("${key}_name", it.filename, name_st)
             let sz = FastShare.media.format_bytes(it.size_bytes)
-            let kind_lbl = if it.kind_label == "video" { "Video" } else { "Photo" }
-            let mode_lbl = if it.transfer_mode == "move" { "Move" } else { "Copy" }
-            v.text("${key}_meta", "${it.device_name} • ${kind_lbl} • ${sz} • ${it.date_day} • ${mode_lbl}", meta_st)
+            v.text("${key}_meta", "${it.device_name} · ${sz} · ${it.date_day}", meta_st)
         }
+        let is_vid = it.kind_label == "video"
+        v.text("${key}_kind", if is_vid { "Video" } else { "Photo" }, if is_vid { pill_video_st } else { pill_photo_st })
+        v.text("${key}_mode", if it.transfer_mode == "move" { "Move" } else { "Copy" }, pill_mode_st)
     }
 }
 
 pub fn draw(s: UiState, mut v: ui.View<Msg>) {
-    let root_st = v.style(ui.Style { bg: .Some(c_bg()), pad: ui.Insets.all(20.0) })
-    let card_st = v.style(ui.Style { bg: .Some(c_card()), border: .Some(c_border()), border_w: 1.0, radius: 14.0, pad: ui.Insets.all(14.0) })
-    let row_st = v.style(ui.Style { bg: .Some(c_surface()), border: .Some(c_border()), border_w: 1.0, radius: 10.0, pad: ui.Insets.xy(12.0, 9.0) })
-    let title_st = v.style(ui.Style { color: .Some(c_white()), font: ui.Font { scale: 1.4, face: ui.FACE_BOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
-    let h2_st = v.style(ui.Style { color: .Some(c_white()), font: ui.Font { scale: 1.0, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
-    let body_st = v.style(ui.Style { color: .Some(c_white()), font: ui.Font { scale: 0.9, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
-    let muted_st = v.style(ui.Style { color: .Some(c_muted()), font: ui.Font { scale: 0.82, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
-    let mono_st = v.style(ui.Style { color: .Some(c_accent_hi()), font: ui.Font { scale: 0.85, face: ui.FACE_MONO, size_pt: 0.0, align: .Left, explicit_face: true } })
-    let badge_st = v.style(ui.Style { bg: .Some(c_amber()), corners: .Capsule, color: .Some(c_bg()), pad: ui.Insets.xy(9.0, 3.0), font: ui.Font { scale: 0.72, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
-    let btn_st = v.style(ui.Style { bg: .Some(c_surface()), hover_bg: .Some(c_border()), border: .Some(c_border()), border_w: 1.0, corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
-    let btn_pri_st = v.style(ui.Style { bg: .Some(c_accent()), hover_bg: .Some(c_accent_hi()), corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(13.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
-    let btn_ok_st = v.style(ui.Style { bg: .Some(c_green()), corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
-    let btn_bad_st = v.style(ui.Style { bg: .Some(c_red()), corners: .Capsule, color: .Some(c_white()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
-    let group_st = v.style(ui.Style { color: .Some(c_accent_hi()), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    // Hoist all StyleIds outside loops per Blood UI performance guidance.
+    let shell_st = v.style(ui.Style { bg: .Some(c_bg()) })
+    let rail_st = v.style(ui.Style { bg: .Some(c_rail()), border: .Some(c_border()), border_w: 1.0, pad: ui.Insets.xy(12.0, 14.0) })
+    let main_st = v.style(ui.Style { bg: .Some(c_bg()), pad: ui.Insets.all(18.0) })
+    let card_st = v.style(ui.Style { bg: .Some(c_surface()), border: .Some(c_border()), border_w: 1.0, radius: 10.0, pad: ui.Insets.all(14.0) })
+    let pend_st = v.style(ui.Style { bg: .Some(c_amber_bg()), border: .Some(c_amber()), border_w: 1.0, radius: 10.0, pad: ui.Insets.all(12.0) })
+    let row_st = v.style(ui.Style { bg: .Some(c_elev()), hover_bg: .Some(c_hover()), border: .Some(c_border()), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(12.0, 9.0) })
+    let stat_st = v.style(ui.Style { bg: .Some(c_surface()), border: .Some(c_border()), border_w: 1.0, radius: 7.0, pad: ui.Insets.xy(10.0, 7.0) })
+    let brand_st = v.style(ui.Style { color: .Some(c_fg()), font: ui.Font { scale: 1.15, face: ui.FACE_BOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let h1_st = v.style(ui.Style { color: .Some(c_fg()), font: ui.Font { scale: 1.25, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let h2_st = v.style(ui.Style { color: .Some(c_fg()), font: ui.Font { scale: 0.94, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let body_st = v.style(ui.Style { color: .Some(c_fg()), font: ui.Font { scale: 0.88, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let muted_st = v.style(ui.Style { color: .Some(c_muted()), font: ui.Font { scale: 0.80, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let sec_st = v.style(ui.Style { color: .Some(c_dim()), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let mono_st = v.style(ui.Style { color: .Some(c_fg()), font: ui.Font { scale: 0.82, face: ui.FACE_MONO, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let status_ok_st = v.style(ui.Style { color: .Some(c_green()), font: ui.Font { scale: 0.75, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let status_wait_st = v.style(ui.Style { color: .Some(c_amber()), font: ui.Font { scale: 0.75, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let pill_photo_st = v.style(ui.Style { bg: .Some(c_bg()), border: .Some(c_border_hi()), border_w: 1.0, radius: 5.0, color: .Some(c_muted()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let pill_video_st = v.style(ui.Style { bg: .Some(c_amber_bg()), border: .Some(c_amber()), border_w: 1.0, radius: 5.0, color: .Some(c_amber()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let pill_mode_st = v.style(ui.Style { bg: .Some(c_bg()), border: .Some(c_border()), border_w: 1.0, radius: 5.0, color: .Some(c_dim()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let nav_st = v.style(ui.Style { bg: .Some(c_rail()), hover_bg: .Some(c_surface()), radius: 7.0, color: .Some(c_muted()), pad: ui.Insets.xy(10.0, 7.0), font: ui.Font { scale: 0.84, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let nav_active_st = v.style(ui.Style { bg: .Some(c_hover()), hover_bg: .Some(c_hover()), radius: 7.0, color: .Some(c_fg()), pad: ui.Insets.xy(10.0, 7.0), font: ui.Font { scale: 0.84, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
+    let btn_st = v.style(ui.Style { bg: .Some(c_surface()), hover_bg: .Some(c_hover()), border: .Some(c_border()), border_w: 1.0, radius: 7.0, color: .Some(c_fg()), pad: ui.Insets.xy(11.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_pri_st = v.style(ui.Style { bg: .Some(c_fg()), hover_bg: .Some(c_fg_hover()), radius: 7.0, color: .Some(c_bg()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_ok_st = v.style(ui.Style { bg: .Some(c_green()), radius: 7.0, color: .Some(c_bg()), pad: ui.Insets.xy(12.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_BOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let btn_bad_st = v.style(ui.Style { bg: .Some(c_red_bg()), hover_bg: .Some(c_red()), border: .Some(c_red_border()), border_w: 1.0, radius: 7.0, color: .Some(c_red()), pad: ui.Insets.xy(11.0, 6.0), font: ui.Font { scale: 0.82, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let group_st = v.style(ui.Style { color: .Some(c_muted()), font: ui.Font { scale: 0.78, face: ui.FACE_BOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
 
-    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root_st }) { mut v =>
-        // Header
-        v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-            v.col("brand", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                v.row("brand_r", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                    v.text("logo", "FASTSHARE", title_st)
-                    v.text("wifi_badge", "HOME WI-FI ONLY (v1)", badge_st)
+    let dev_count = active_device_count(s.index)
+    let pend_count = pending_request_count(s.pending)
+    let total_sz = FastShare.media.format_bytes(total_storage_bytes(s.index))
+
+    v.row("shell", ui.Box { w: .Fill, h: .Fill, gap: 0.0, style: shell_st }) { mut v =>
+        // Orca Left Sidebar Rail
+        v.col("rail", ui.Box { w: .Fixed { pt: 218.0 }, h: .Fill, gap: 8.0, style: rail_st }) { mut v =>
+            v.col("rail_brand", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                v.text("logo", "FastShare", brand_st)
+                if pend_count > 0u64 {
+                    v.text("live_lbl", "● ${pend_count} waiting approval", status_wait_st)
+                } else {
+                    v.text("live_lbl", "● Home Wi-Fi · v${FastShare.config.APP_VERSION}", status_ok_st)
                 }
-                v.text("sub", s.status_line, muted_st)
             }
-            v.button_styled("b_conn", if s.show_connect { "Hide Connect" } else { "Connect Phone" }, btn_pri_st, .ToggleConnect)
-            v.button_styled("b_dev", "Devices", btn_st, .ToggleDevices)
-            v.button_styled("b_open", "Open Folder", btn_st, .OpenFolder)
-            v.button_styled("b_ref", "Refresh", btn_st, .Refresh)
+
+            v.text("sec_views", "VIEWS", sec_st)
+            let t1_st = if s.active_tab == .TransferOrder { nav_active_st } else { nav_st }
+            let t2_st = if s.active_tab == .ByDate { nav_active_st } else { nav_st }
+            let t3_st = if s.active_tab == .ByDeviceType { nav_active_st } else { nav_st }
+            v.button_styled("tab_order", "Transfer Order", t1_st, .SelectTabOrder)
+            v.button_styled("tab_date", "By Date", t2_st, .SelectTabDate)
+            v.button_styled("tab_dev", "By Device / Type", t3_st, .SelectTabDevice)
+
+            v.text("sec_stats", "STATUS", sec_st)
+            v.col("stats_box", ui.Box { w: .Fill, gap: 4.0, style: stat_st }) { mut v =>
+                v.row("st_items", ui.Box { w: .Fill, justify: .SpaceBetween, align: .Center }) { mut v =>
+                    v.text("st_il", "Items", muted_st)
+                    v.text("st_iv", "${s.index.items.len()}", body_st)
+                }
+                v.row("st_size", ui.Box { w: .Fill, justify: .SpaceBetween, align: .Center }) { mut v =>
+                    v.text("st_sl", "Storage", muted_st)
+                    v.text("st_sv", total_sz, body_st)
+                }
+                v.row("st_dev", ui.Box { w: .Fill, justify: .SpaceBetween, align: .Center }) { mut v =>
+                    v.text("st_dl", "Phones", muted_st)
+                    v.text("st_dv", "${dev_count}", body_st)
+                }
+            }
+
+            v.text("sec_ctrl", "CONTROLS", sec_st)
+            v.button_styled("b_conn", if s.show_connect { "Hide Connect" } else { "Connect / QR" }, btn_pri_st, .ToggleConnect)
+            v.button_styled("b_dev", if s.show_devices { "Hide Devices" } else { "Devices (${dev_count})" }, btn_st, .ToggleDevices)
         }
 
-        // Pending Approval Banner(s)
-        for i in 0..s.pending.len() {
-            let p = s.pending[i]
-            if !p.approved && !p.rejected {
-                v.row("pend_${i}", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card_st }) { mut v =>
-                    v.col("pend_txt_${i}", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                        v.text("pt_${i}", "Approval needed: ${p.device_name} wants to connect", h2_st)
-                        v.text("pp_${i}", "Confirm PIN on your phone matches: ${p.pin}", mono_st)
+        // Right Workspace Column
+        v.col("main", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: main_st }) { mut v =>
+            v.row("hdr", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
+                v.col("hdr_titles", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    v.text("hdr_t", FastShare.model.tab_title(s.active_tab), h1_st)
+                    v.text("hdr_sub", "${s.index.items.len()} items · ${total_sz} · ${s.status_line}", muted_st)
+                }
+                v.button_styled("b_open", "Open Folder", btn_st, .OpenFolder)
+                v.button_styled("b_ref", "Refresh", btn_st, .Refresh)
+            }
+
+            // Pending Approval Banner(s)
+            for i in 0..s.pending.len() {
+                let p = s.pending[i]
+                if !p.approved && !p.rejected {
+                    v.row("pend_${i}", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: pend_st }) { mut v =>
+                        v.col("pend_txt_${i}", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                            v.text("pt_${i}", "${p.device_name} wants to connect", h2_st)
+                            v.text("pp_${i}", "PIN ${p.pin} — confirm it matches on your phone", mono_st)
+                        }
+                        v.button_styled("pa_${i}", "Approve", btn_ok_st, .ApprovePair(i))
+                        v.button_styled("pr_${i}", "Deny", btn_bad_st, .RejectPair(i))
                     }
-                    v.button_styled("pa_${i}", "Approve", btn_ok_st, .ApprovePair(i))
-                    v.button_styled("pr_${i}", "Deny", btn_bad_st, .RejectPair(i))
                 }
             }
-        }
 
-        // Connect Phone Card
-        if s.show_connect {
-            v.col("conn_card", ui.Box { w: .Fill, gap: 6.0, style: card_st }) { mut v =>
-                v.row("cc_top", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-                    v.text("cc_t", "Connect your iPhone or Android on Home Wi-Fi", h2_st)
-                    v.button_styled("cc_rot", "New Pairing Code", btn_st, .RotateToken)
+            // Connect Phone Card
+            if s.show_connect {
+                v.col("conn_card", ui.Box { w: .Fill, gap: 6.0, style: card_st }) { mut v =>
+                    v.row("cc_top", ui.Box { w: .Fill, justify: .SpaceBetween, align: .Center, gap: 8.0 }) { mut v =>
+                        v.text("cc_t", "Pair iPhone or Android (Home Wi-Fi only)", h2_st)
+                        v.button_styled("cc_rot", "Refresh Code", btn_st, .RotateToken)
+                    }
+                    let url = FastShare.config.pairing_url(s.cfg, s.qr_token)
+                    v.text("cc_url", url, mono_st)
+                    v.text("cc_help", "Open this link on your phone over the same Wi-Fi. Zero extra permissions — browser mode keeps both copies; iOS Shortcut adds auto-sync.", muted_st)
                 }
-                let url = FastShare.config.pairing_url(s.cfg, s.qr_token)
-                v.text("cc_url", url, mono_st)
-                v.text("cc_help", "Open this link on your phone (same Wi-Fi). Zero extra permissions — browser mode uses Copy & Keep Both; iOS Shortcut adds auto-sync & Move & Free Up Space.", muted_st)
             }
-        }
 
-        // Connected Devices Panel
-        if s.show_devices {
-            v.col("dev_card", ui.Box { w: .Fill, gap: 8.0, style: card_st }) { mut v =>
-                v.text("dc_t", "Connected Devices", h2_st)
-                let any_active = false
-                for i in 0..s.index.devices.len() {
-                    let d = s.index.devices[i]
-                    if !d.revoked {
-                        any_active = true
-                        v.row("dv_${i}", ui.Box { w: .Fill, align: .Center, gap: 8.0, style: row_st }) { mut v =>
-                            v.text("dvn_${i}", d.name, body_st)
-                            v.button_styled("dvr_${i}", "Disconnect", btn_bad_st, .RevokeDevice(i))
+            // Connected Devices Panel
+            if s.show_devices {
+                v.col("dev_card", ui.Box { w: .Fill, gap: 8.0, style: card_st }) { mut v =>
+                    v.text("dc_t", "Saved Phones", h2_st)
+                    let any_active = false
+                    for i in 0..s.index.devices.len() {
+                        let d = s.index.devices[i]
+                        if !d.revoked {
+                            any_active = true
+                            v.row("dv_${i}", ui.Box { w: .Fill, justify: .SpaceBetween, align: .Center, gap: 8.0, style: row_st }) { mut v =>
+                                v.text("dvn_${i}", "●  ${d.name}", body_st)
+                                v.button_styled("dvr_${i}", "Disconnect", btn_bad_st, .RevokeDevice(i))
+                            }
+                        }
+                    }
+                    if !any_active {
+                        v.text("dv_none", "No phones paired yet.", muted_st)
+                    }
+                }
+            }
+
+            // Gallery Area
+            v.scroll("gallery_scroll", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: card_st }) { mut v =>
+                if s.index.items.is_empty() {
+                    v.text("empty_msg", "No photos saved yet. Pair a phone on Home Wi-Fi to transfer full-quality originals into this folder.", muted_st)
+                } else if s.active_tab == .TransferOrder {
+                    let items = FastShare.store.view_transfer_order(s.index)
+                    for i in 0..items.len() {
+                        draw_item_row(mut v, "ord_${i}", items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_mode_st)
+                    }
+                } else if s.active_tab == .ByDate {
+                    let groups = FastShare.store.view_by_date(s.index)
+                    for g in 0..groups.len() {
+                        v.text("dg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
+                        for i in 0..groups[g].items.len() {
+                            draw_item_row(mut v, "dt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_mode_st)
+                        }
+                    }
+                } else {
+                    let groups = FastShare.store.view_by_device_type(s.index)
+                    for g in 0..groups.len() {
+                        v.text("dvg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
+                        for i in 0..groups[g].items.len() {
+                            draw_item_row(mut v, "dvt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_mode_st)
                         }
                     }
                 }
-                if !any_active {
-                    v.text("dv_none", "No phones connected yet.", muted_st)
-                }
             }
-        }
 
-        // 3 Non-Destructive Display Tabs (nothing changes inside the phone)
-        v.row("tabs", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
-            let t1_st = if s.active_tab == .TransferOrder { btn_pri_st } else { btn_st }
-            let t2_st = if s.active_tab == .ByDate { btn_pri_st } else { btn_st }
-            let t3_st = if s.active_tab == .ByDeviceType { btn_pri_st } else { btn_st }
-            v.button_styled("tab_order", "1. Transfer Order", t1_st, .SelectTabOrder)
-            v.button_styled("tab_date", "2. By Date", t2_st, .SelectTabDate)
-            v.button_styled("tab_dev", "3. By Device / Type", t3_st, .SelectTabDevice)
-            v.text("count_lbl", "${s.index.items.len()} items", muted_st)
+            v.text("foot", "Saving untouched originals to ${s.cfg.storage_dir} · Phone library structure is never modified.", muted_st)
         }
-
-        // Gallery Area
-        v.scroll("gallery_scroll", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: card_st }) { mut v =>
-            if s.index.items.is_empty() {
-                v.text("empty_msg", "No photos saved yet. Open the pairing link on your phone to send your first photo over Home Wi-Fi.", muted_st)
-            } else if s.active_tab == .TransferOrder {
-                let items = FastShare.store.view_transfer_order(s.index)
-                for i in 0..items.len() {
-                    draw_item_row(mut v, "ord_${i}", items[i], row_st, body_st, muted_st)
-                }
-            } else if s.active_tab == .ByDate {
-                let groups = FastShare.store.view_by_date(s.index)
-                for g in 0..groups.len() {
-                    v.text("dg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
-                    for i in 0..groups[g].items.len() {
-                        draw_item_row(mut v, "dt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st)
-                    }
-                }
-            } else {
-                let groups = FastShare.store.view_by_device_type(s.index)
-                for g in 0..groups.len() {
-                    v.text("dvg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
-                    for i in 0..groups[g].items.len() {
-                        draw_item_row(mut v, "dvt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st)
-                    }
-                }
-            }
-        }
-
-        v.text("foot", "Saving untouched originals to: ${s.cfg.storage_dir}  •  Phone library structure is never modified.", muted_st)
     }
 }
 
