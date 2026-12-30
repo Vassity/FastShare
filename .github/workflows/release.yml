@@ -13,7 +13,7 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Blood 0.0.22
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
@@ -35,7 +35,7 @@ jobs:
   build-macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Blood 0.0.22
         run: |
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
@@ -58,7 +58,7 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build Windows .exe (experimental Blood 0.0.22)
         shell: pwsh
         run: |
