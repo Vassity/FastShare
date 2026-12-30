@@ -23,6 +23,15 @@ pub fn ensure_dirs(storage_dir: str) needs { std.sys.Fs } fails { std.sys.IoErro
     std.sys.Fs.make_dir_all(thumbs_dir(storage_dir))?
 }
 
+/// Removes a cached thumbnail file quietly (best effort; ignores missing files).
+pub fn remove_thumb_quiet(storage_dir: str, media_id: str) needs { std.sys.Fs } {
+    if !FastShare.media.is_safe_single_filename(media_id) {
+        return
+    }
+    let th = std.path.join(thumbs_dir(storage_dir), "${media_id}.jpg")
+    let _ = std.sys.Fs.remove(th) catch { std.sys.IoError { .. } => () }
+}
+
 /// Loads SHA-256 hashes of photos removed from the FastShare app (kept safely on disk).
 pub fn load_hidden(storage_dir: str) -> Vec<str> needs { std.sys.Fs } {
     let p = hidden_path(storage_dir)
@@ -31,10 +40,11 @@ pub fn load_hidden(storage_dir: str) -> Vec<str> needs { std.sys.Fs } {
         std.Malformed { .. } => return Vec.new<str>(),
     }
     let out = Vec.new<str>()
+    let seen = Set.new<str>()
     let lines = raw.lines()
     for i in 0..lines.len() {
         let h = lines[i].trim()
-        if !h.is_empty() && !out.contains(h) {
+        if !h.is_empty() && seen.insert(h.clone()) {
             out.push(h)
         }
     }
@@ -126,56 +136,88 @@ pub fn remove_by_id(mut idx: FastShare.model.IndexData, id: str) -> Option<FastS
     .Some(removed)
 }
 
-/// Scans top-level files already inside `storage_dir` and registers any valid photo/video
-/// not yet in the index (skipping dotfiles, non-media files, and duplicate SHA-256 hashes).
-pub fn scan_existing_media(storage_dir: str, mut idx: FastShare.model.IndexData, fallback_day: str) -> u64 needs { std.sys.Fs, std.sys.Random } {
+/// Reads the first 32 bytes (or whole file if smaller) to check media magic bytes without loading large non-media files.
+fn sniff_file_prefix(full_path: str, max_bytes: u64) -> Option<FastShare.media.DetectedMedia> needs { std.sys.Fs } {
+    let fd = std.sys.Fs.open_os(std.path.OsPath.from_str(full_path), std.sys.OpenHow.ReadNonBlockNoFollow) catch {
+        std.sys.IoError { .. } => return .None,
+    }
+    defer std.sys.Fs.close_quiet(move fd)
+    let st = std.sys.Fs.stat_fd(fd) catch {
+        std.sys.IoError { .. } => return .None,
+    }
+    if st.len < 4u64 || st.len > max_bytes {
+        return .None
+    }
+    let want: u64 = if st.len < 32u64 { st.len } else { 32u64 }
+    let head = std.sys.Fs.read_exact_at(fd, 0u64, want) catch {
+        std.sys.IoError { .. } => return .None,
+    }
+    FastShare.media.detect_media(head.view_of())
+}
+
+/// Scans top-level files already inside `storage_dir` and registers valid photos/videos up to `max_bytes`.
+/// Uses O(1) hash/name sets and reads only a 32-byte header before loading full bytes.
+pub fn scan_existing_media_with_limit(
+    storage_dir: str,
+    mut idx: FastShare.model.IndexData,
+    fallback_day: str,
+    max_bytes: u64,
+) -> u64 needs { std.sys.Fs, std.sys.Random } {
     let entries = try { std.sys.Fs.list(storage_dir)? } catch { std.sys.IoError { .. } => return 0u64 }
-    let hidden = load_hidden(storage_dir)
+    let hidden_list = load_hidden(storage_dir)
+    let hidden_set = Set.new<str>()
+    for i in 0..hidden_list.len() {
+        hidden_set.insert(hidden_list[i].clone())
+    }
+    let existing_names = Set.new<str>()
+    let existing_hashes = Set.new<str>()
+    for i in 0..idx.items.len() {
+        existing_names.insert(idx.items[i].filename.clone())
+        existing_hashes.insert(idx.items[i].sha256.clone())
+    }
     let added: u64 = 0u64
     for e in entries {
-        if e.name.starts_with(".") {
+        if e.name.starts_with(".") || !FastShare.media.is_safe_single_filename(e.name) {
             continue
         }
         match e.kind {
             .File => {
-                // Skip already-indexed filenames quickly before reading bytes.
-                let already_named = false
-                for i in 0..idx.items.len() {
-                    if idx.items[i].filename == e.name {
-                        already_named = true
-                        break
-                    }
-                }
-                if already_named {
+                if existing_names.contains(e.name) {
                     continue
                 }
                 let full_path = std.path.join(storage_dir, e.name)
-                let raw = std.sys.Fs.read(full_path) catch { std.sys.IoError { .. } => continue }
-                if raw.is_empty() {
+                let .Some(det) = sniff_file_prefix(full_path, max_bytes) else {
                     continue
                 }
-                let .Some(det) = FastShare.media.detect_media(raw.view_of()) else {
+                let raw = std.sys.Fs.read(full_path) catch { std.sys.IoError { .. } => continue }
+                if raw.is_empty() || raw.len() > max_bytes {
                     continue
                 }
                 let hash = FastShare.media.sha256_hex(raw.view_of())
-                if find_by_sha256(idx, hash).is_some() || hidden.contains(hash) {
+                if existing_hashes.contains(hash) || hidden_set.contains(hash) {
+                    continue
+                }
+                let new_id = FastShare.auth.random_hex(8u64)
+                if new_id.is_empty() {
                     continue
                 }
                 let item = FastShare.model.MediaItem {
-                    id: FastShare.auth.random_hex(8u64),
+                    id: new_id,
                     order_seq: idx.next_seq,
                     filename: e.name.clone(),
                     mime_type: det.mime_type.clone(),
                     ext: det.ext.clone(),
                     kind_label: FastShare.model.kind_str(det.kind),
                     size_bytes: raw.len(),
-                    sha256: hash,
+                    sha256: hash.clone(),
                     device_id: "pc",
                     device_name: "This PC",
                     date_day: fallback_day.clone(),
                     created_at_ms: 0u64,
                     transfer_mode: "copy",
                 }
+                existing_names.insert(e.name.clone())
+                existing_hashes.insert(hash)
                 idx.next_seq += 1u64
                 idx.items.push(move item)
                 added += 1u64
@@ -186,11 +228,25 @@ pub fn scan_existing_media(storage_dir: str, mut idx: FastShare.model.IndexData,
     added
 }
 
+/// Scans top-level files already inside `storage_dir` using the default upload size limit.
+pub fn scan_existing_media(storage_dir: str, mut idx: FastShare.model.IndexData, fallback_day: str) -> u64 needs { std.sys.Fs, std.sys.Random } {
+    scan_existing_media_with_limit(storage_dir, mut idx, fallback_day, FastShare.config.MAX_UPLOAD_BYTES)
+}
+
 /// Collects all current filenames for collision-safe renaming.
 pub fn all_filenames(idx: FastShare.model.IndexData) -> Vec<str> {
     let out = Vec.with_capacity<str>(idx.items.len())
     for i in 0..idx.items.len() {
         out.push(idx.items[i].filename.clone())
+    }
+    out
+}
+
+/// Collects all current filenames into a `Set<str>` for O(1) collision probes.
+pub fn filename_set(idx: FastShare.model.IndexData) -> Set<str> {
+    let out = Set.new<str>()
+    for i in 0..idx.items.len() {
+        out.insert(idx.items[i].filename.clone())
     }
     out
 }
@@ -206,52 +262,52 @@ pub fn view_transfer_order(idx: FastShare.model.IndexData) -> Vec<FastShare.mode
     out
 }
 
+fn push_grouped(
+    mut groups: Vec<FastShare.model.MediaGroup>,
+    mut group_index: Map<str, u64>,
+    move key: str,
+    move item: FastShare.model.MediaItem,
+) {
+    if group_index.get_view(key) is .Some(pos) {
+        groups[pos].items.push(move item)
+    } else {
+        let idx = groups.len()
+        let v = Vec.new<FastShare.model.MediaItem>()
+        v.push(move item)
+        group_index.insert(key.clone(), idx)
+        groups.push(FastShare.model.MediaGroup { label: move key, items: move v })
+    }
+}
+
 /// Tab 2: Grouped non-destructively By Date (`YYYY-MM-DD`, newest day first).
 pub fn view_by_date(idx: FastShare.model.IndexData) -> Vec<FastShare.model.MediaGroup> {
     let groups = Vec.new<FastShare.model.MediaGroup>()
+    let group_index = Map.new<str, u64>()
     let items = view_transfer_order(idx)
     for i in 0..items.len() {
         let item = items[i].clone()
         let key = if item.date_day.is_empty() { "Unknown Date" } else { item.date_day.clone() }
-        let found = false
-        for g in 0..groups.len() {
-            if groups[g].label == key {
-                groups[g].items.push(item.clone())
-                found = true
-                break
-            }
-        }
-        if !found {
-            let v = Vec.new<FastShare.model.MediaItem>()
-            v.push(item)
-            groups.push(FastShare.model.MediaGroup { label: key, items: move v })
-        }
+        push_grouped(mut groups, mut group_index, move key, move item)
     }
+    groups.sort_by(|a: FastShare.model.MediaGroup, b: FastShare.model.MediaGroup| -> std.Ordering {
+        if a.label > b.label { std.Ordering.Less }
+        else if a.label < b.label { std.Ordering.Greater }
+        else { std.Ordering.Equal }
+    })
     groups
 }
 
 /// Tab 3: Grouped non-destructively By Device & Media Type (e.g. "iPhone • Photos", "iPhone • Videos").
 pub fn view_by_device_type(idx: FastShare.model.IndexData) -> Vec<FastShare.model.MediaGroup> {
     let groups = Vec.new<FastShare.model.MediaGroup>()
+    let group_index = Map.new<str, u64>()
     let items = view_transfer_order(idx)
     for i in 0..items.len() {
         let item = items[i].clone()
         let dev = if item.device_name.is_empty() { "Device" } else { item.device_name.clone() }
         let kind_word = if item.kind_label == "video" { "Videos" } else { "Photos" }
         let key = "${dev} • ${kind_word}"
-        let found = false
-        for g in 0..groups.len() {
-            if groups[g].label == key {
-                groups[g].items.push(item.clone())
-                found = true
-                break
-            }
-        }
-        if !found {
-            let v = Vec.new<FastShare.model.MediaItem>()
-            v.push(item)
-            groups.push(FastShare.model.MediaGroup { label: key, items: move v })
-        }
+        push_grouped(mut groups, mut group_index, move key, move item)
     }
     groups
 }

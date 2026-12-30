@@ -12,39 +12,43 @@ pub struct AppConfig {
     pub max_upload_bytes: u64,
 }
 
+/// Returns the user's home directory from `HOME` or `USERPROFILE`.
+pub fn home_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("HOME") is .Some(home) && !home.is_empty() {
+        return home
+    }
+    if std.sys.Env.var("USERPROFILE") is .Some(home) && !home.is_empty() {
+        return home
+    }
+    ""
+}
+
+/// Returns today's UTC date as `YYYY-MM-DD`.
+pub fn today_ymd() -> str needs { std.sys.Clock } {
+    let iso = std.time.format_rfc3339(std.sys.Clock.wall())
+    if iso.len() >= 10u64 { iso[0..10].clone() } else { "2026-01-01" }
+}
+
 /// Returns the user's default Pictures/FastShare directory.
 pub fn default_storage_dir() -> str needs { std.sys.Env } {
-    match std.sys.Env.var("HOME") {
-        .Some(home) => {
-            if !home.is_empty() {
-                return std.path.join(std.path.join(home, "Pictures"), "FastShare")
-            }
-        },
-        .None => {},
-    }
-    match std.sys.Env.var("USERPROFILE") {
-        .Some(home) => {
-            if !home.is_empty() {
-                return std.path.join(std.path.join(home, "Pictures"), "FastShare")
-            }
-        },
-        .None => {},
+    let home = home_dir()
+    if !home.is_empty() {
+        return std.path.join(std.path.join(home, "Pictures"), "FastShare")
     }
     "FastSharePhotos"
 }
 
-/// Runs a short shell command silently (best effort).
-pub fn run_shell(script: str) needs { std.sys.Process } {
-    let args: Vec<str> = ["-c", script.clone()]
-    let _ = try {
+/// Executes a program directly with `args` (never invokes a shell) and discards stdio.
+fn run_status_argv(move program: str, move args: Vec<str>, timeout_ns: u64) -> bool needs { std.sys.Process } {
+    try {
         std.sys.Process.run_status(std.sys.Command {
-            program: "sh",
+            program: move program,
             args: move args,
             cwd: "",
             env: .None,
             stdout: .Null,
             stderr: .Null,
-            timeout_ns: 0,
+            timeout_ns: timeout_ns,
             raw_win_args: .None,
         })?
         true
@@ -53,119 +57,203 @@ pub fn run_shell(script: str) needs { std.sys.Process } {
     }
 }
 
-/// Opens the FastShare folder in the user's native file manager (Linux/macOS/Windows).
-pub fn open_folder(path: str) needs { std.sys.Process } {
-    let cmd = "(xdg-open \"${path}\" || open \"${path}\" || explorer.exe \"${path}\") >/dev/null 2>&1 &"
-    run_shell(cmd)
+/// Executes a program directly with `args` (never invokes a shell) and returns trimmed stdout on exit 0.
+fn run_capture_argv(move program: str, move args: Vec<str>, timeout_ns: u64) -> str needs { std.sys.Process } {
+    let cmd = std.sys.Command {
+        program: move program,
+        args: move args,
+        cwd: "",
+        env: .None,
+        stdout: .Capture,
+        stderr: .Null,
+        timeout_ns: timeout_ns,
+        raw_win_args: .None,
+    }
+    let out = try {
+        std.sys.Process.run(cmd)?
+    } catch {
+        std.sys.IoError { .. } => return "",
+        std.sys.Nonzero { .. } => return "",
+    }
+    if out.status is std.sys.Exit.Code { code: 0 } {
+        out.stdout.trim()
+    } else {
+        ""
+    }
 }
 
-/// Safely moves a file to the OS Trash / Recycle Bin (never permanently deletes).
-/// Supports Linux (`gio trash`, `trash-put`, XDG Trash fallback) and macOS (`Finder` Trash).
+/// Opens the FastShare folder in the user's native file manager (Linux/macOS/Windows) without shell interpolation.
+pub fn open_folder(path: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !is_safe_folder_path(path) {
+        return false
+    }
+    if !(std.sys.Fs.exists(path) catch { std.sys.IoError { .. } => false }) {
+        return false
+    }
+    if std.sys.which("xdg-open", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = [path.clone()]
+        if run_status_argv(move bin, move args, 5000000000u64) { return true }
+    }
+    if std.sys.which("open", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = [path.clone()]
+        if run_status_argv(move bin, move args, 5000000000u64) { return true }
+    }
+    if std.sys.which("explorer.exe", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = [path.clone()]
+        if run_status_argv(move bin, move args, 5000000000u64) { return true }
+    }
+    false
+}
+
+fn path_basename(full_path: str) -> str {
+    let start: u64 = 0u64
+    let raw: [u8] = full_path
+    for i in 0..raw.len {
+        if raw[i] == 47 || raw[i] == 92 { start = i + 1u64 }
+    }
+    full_path[start..full_path.len()].clone()
+}
+
+fn unique_trash_path(trash_files: str, base: str) -> str needs { std.sys.Fs } {
+    let candidate = std.path.join(trash_files, base)
+    if !(std.sys.Fs.exists(candidate) catch { std.sys.IoError { .. } => false }) {
+        return candidate
+    }
+    let last_dot: u64 = 0u64
+    let found_dot = false
+    let raw: [u8] = base
+    for i in 0..raw.len {
+        if raw[i] == 46 {
+            last_dot = i
+            found_dot = true
+        }
+    }
+    let stem = if found_dot && last_dot > 0u64 { base[0..last_dot].clone() } else { base.clone() }
+    let ext = if found_dot && last_dot > 0u64 { base[last_dot..base.len()].clone() } else { "" }
+    let n: u64 = 2u64
+    loop {
+        let alt = std.path.join(trash_files, "${stem} (${n})${ext}")
+        if !(std.sys.Fs.exists(alt) catch { std.sys.IoError { .. } => false }) {
+            return alt
+        }
+        n += 1u64
+        if n > 99999u64 {
+            return std.path.join(trash_files, "${stem}-${n}${ext}")
+        }
+    }
+}
+
+/// Safely moves a file to the OS Trash / Recycle Bin (never permanently deletes, never invokes a shell).
+/// Supports Linux (`gio trash`, `trash-put`, XDG Trash fallback) and macOS (`Finder` Trash via argv).
 pub fn move_to_trash(full_path: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => false }) {
         return false
     }
-    let safe = full_path.replace("'", "'\\''")
-    let cmd = "if command -v gio >/dev/null 2>&1; then gio trash -- '${safe}' >/dev/null 2>&1; elif command -v trash-put >/dev/null 2>&1; then trash-put -- '${safe}' >/dev/null 2>&1; elif command -v osascript >/dev/null 2>&1; then osascript -e 'tell application \"Finder\" to delete POSIX file \"${safe}\"' >/dev/null 2>&1; else exit 1; fi"
-    run_shell(cmd)
-    if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => true }) {
-        return true
+    if std.sys.which("gio", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = ["trash", "--", full_path.clone()]
+        let _ = run_status_argv(move bin, move args, 10000000000u64)
+        if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => true }) {
+            return true
+        }
+    } else if std.sys.which("trash-put", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = ["--", full_path.clone()]
+        let _ = run_status_argv(move bin, move args, 10000000000u64)
+        if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => true }) {
+            return true
+        }
+    } else if std.sys.which("osascript", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = [
+            "-e", "on run argv",
+            "-e", "tell application \"Finder\" to delete POSIX file (item 1 of argv)",
+            "-e", "end run",
+            "--", full_path.clone(),
+        ]
+        let _ = run_status_argv(move bin, move args, 10000000000u64)
+        if !(std.sys.Fs.exists(full_path) catch { std.sys.IoError { .. } => true }) {
+            return true
+        }
     }
     // Pure XDG Trash fallback (Linux without gio/trash-cli)
-    let home = std.sys.Env.var("HOME") ?? ""
+    let home = home_dir()
     if home.is_empty() {
         return false
     }
     let trash_files = std.path.join(std.path.join(std.path.join(home, ".local"), "share"), std.path.join("Trash", "files"))
     let _ = std.sys.Fs.make_dir_all(trash_files) catch { std.sys.IoError { .. } => return false }
-    let start: u64 = 0u64
-    for i in 0..full_path.len() {
-        if full_path.byte(i) == 47 { start = i + 1u64 }
-    }
-    let base = full_path[start..full_path.len()].clone()
-    let dst = std.path.join(trash_files, base)
-    let moved = try {
+    let dst = unique_trash_path(trash_files, path_basename(full_path))
+    try {
         std.sys.Fs.rename(full_path, dst)?
         true
     } catch {
         std.sys.IoError { .. } => false,
     }
-    moved
 }
 
-/// Best-effort detection of the primary Home Wi-Fi / LAN IPv4 address.
-pub fn detect_lan_ip() -> str needs { std.sys.Fs, std.sys.Process } {
-    let tmp_ip = "/tmp/fastshare_lan_ip.txt"
-    let cmd = "ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($$i==\"src\"){print $$(i+1); exit}}' > ${tmp_ip}"
-    run_shell(cmd)
-    let ip = (std.sys.Fs.read_text(tmp_ip) catch {
-        std.sys.IoError { .. } => "",
-        std.Malformed { .. } => "",
-    }).trim()
-    let _ = std.sys.Fs.remove(tmp_ip) catch { std.sys.IoError { .. } => () }
-    if !ip.is_empty() && !ip.starts_with("127.") && ip.contains(".") {
-        return ip
+fn is_usable_lan_ipv4(ip: str) -> bool {
+    let t = ip.trim()
+    !t.is_empty() && !t.starts_with("127.") && t.contains(".")
+}
+
+/// Best-effort detection of the primary Home Wi-Fi / LAN IPv4 address (no shell, no temp files).
+pub fn detect_lan_ip() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.which("ip", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = ["-4", "route", "get", "1.1.1.1"]
+        let route_out = run_capture_argv(move bin, move args, 3000000000u64)
+        let tokens = std.text.split_whitespace(route_out)
+        for i in 0..tokens.len() {
+            if tokens[i] == "src" && i + 1u64 < tokens.len() && is_usable_lan_ipv4(tokens[i + 1u64]) {
+                return tokens[i + 1u64].trim()
+            }
+        }
     }
-    run_shell("hostname -I > ${tmp_ip} 2>/dev/null")
-    let line = (std.sys.Fs.read_text(tmp_ip) catch {
-        std.sys.IoError { .. } => "",
-        std.Malformed { .. } => "",
-    }).trim()
-    let _ = std.sys.Fs.remove(tmp_ip) catch { std.sys.IoError { .. } => () }
-    let parts = line.split(" ")
-    for i in 0..parts.len() {
-        let p = parts[i].trim()
-        if !p.is_empty() && !p.starts_with("127.") && p.contains(".") {
-            return p
+    if std.sys.which("hostname", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = ["-I"]
+        let line = run_capture_argv(move bin, move args, 3000000000u64)
+        let parts = std.text.split_whitespace(line)
+        for i in 0..parts.len() {
+            if is_usable_lan_ipv4(parts[i]) {
+                return parts[i].trim()
+            }
         }
     }
     // macOS fallback (Wi-Fi en0 / Ethernet en1)
-    run_shell("(ipconfig getifaddr en0 || ipconfig getifaddr en1) > ${tmp_ip} 2>/dev/null")
-    let mac_ip = (std.sys.Fs.read_text(tmp_ip) catch {
-        std.sys.IoError { .. } => "",
-        std.Malformed { .. } => "",
-    }).trim()
-    let _ = std.sys.Fs.remove(tmp_ip) catch { std.sys.IoError { .. } => () }
-    if !mac_ip.is_empty() && !mac_ip.starts_with("127.") && mac_ip.contains(".") {
-        return mac_ip
+    if std.sys.which("ipconfig", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let a0: Vec<str> = ["getifaddr", "en0"]
+        let ip0 = run_capture_argv(bin.clone(), move a0, 3000000000u64)
+        if is_usable_lan_ipv4(ip0) { return ip0 }
+        let a1: Vec<str> = ["getifaddr", "en1"]
+        let ip1 = run_capture_argv(move bin, move a1, 3000000000u64)
+        if is_usable_lan_ipv4(ip1) { return ip1 }
     }
     "127.0.0.1"
 }
 
 /// Returns the per-user config file path storing the chosen photo folder.
 pub fn folder_config_path() -> str needs { std.sys.Env } {
-    match std.sys.Env.var("HOME") {
-        .Some(home) => {
-            if !home.is_empty() {
-                return std.path.join(std.path.join(std.path.join(home, ".config"), "fastshare"), "folder.txt")
-            }
-        },
-        .None => {},
-    }
-    match std.sys.Env.var("USERPROFILE") {
-        .Some(home) => {
-            if !home.is_empty() {
-                return std.path.join(std.path.join(std.path.join(home, ".config"), "fastshare"), "folder.txt")
-            }
-        },
-        .None => {},
+    let home = home_dir()
+    if !home.is_empty() {
+        return std.path.join(std.path.join(std.path.join(home, ".config"), "fastshare"), "folder.txt")
     }
     ""
 }
 
-/// Validates a user-supplied storage folder path (non-empty, no control chars or `..` segments).
+/// Validates a user-supplied storage folder path (non-empty, no control chars, injection chars, or `..` segments).
 pub fn is_safe_folder_path(raw: str) -> bool {
     let p = raw.trim()
     if p.is_empty() || p.len() > 512u64 {
         return false
     }
-    for i in 0..p.len() {
-        let b = p.byte(i)
+    let bytes: [u8] = p
+    for i in 0..bytes.len {
+        let b = bytes[i]
         if b < 32 || b == 127 || b == 34 || b == 96 || b == 36 {
             return false
         }
     }
-    if p.contains("/../") || p.ends_with("/..") || p == ".." {
+    if p == ".." ||
+       p.starts_with("../") || p.starts_with("..\\") ||
+       p.contains("/../") || p.contains("\\..\\") ||
+       p.ends_with("/..") || p.ends_with("\\..") {
         return false
     }
     true
@@ -198,18 +286,27 @@ pub fn save_storage_dir(path: str) needs { std.sys.Env, std.sys.Fs } fails { std
     std.sys.Fs.write(cfg_path, raw)?
 }
 
-/// Opens a native OS folder picker dialog (zenity / kdialog / macOS osascript) and returns the selected path.
-pub fn pick_folder_native(current: str) -> str needs { std.sys.Fs, std.sys.Process } {
-    let tmp_out = "/tmp/fastshare_picked_dir.txt"
-    let _ = std.sys.Fs.remove(tmp_out) catch { std.sys.IoError { .. } => () }
-    let safe_cur = current.replace("'", "")
-    let cmd = "if command -v zenity >/dev/null 2>&1; then zenity --file-selection --directory --title='Choose FastShare Folder' --filename='${safe_cur}/' > ${tmp_out} 2>/dev/null; elif command -v kdialog >/dev/null 2>&1; then kdialog --getexistingdirectory '${safe_cur}' --title 'Choose FastShare Folder' > ${tmp_out} 2>/dev/null; elif command -v osascript >/dev/null 2>&1; then osascript -e 'POSIX path of (choose folder with prompt \"Choose FastShare Folder\")' > ${tmp_out} 2>/dev/null; fi"
-    run_shell(cmd)
-    let picked = (std.sys.Fs.read_text(tmp_out) catch {
-        std.sys.IoError { .. } => "",
-        std.Malformed { .. } => "",
-    }).trim()
-    let _ = std.sys.Fs.remove(tmp_out) catch { std.sys.IoError { .. } => () }
+/// Opens a native OS folder picker dialog (zenity / kdialog / macOS osascript) without shell or temp files.
+pub fn pick_folder_native(current: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let safe_cur = if is_safe_folder_path(current) { current.trim() } else { default_storage_dir() }
+    let picked = ""
+    if std.sys.which("zenity", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = [
+            "--file-selection",
+            "--directory",
+            "--title=Choose FastShare Folder",
+            "--filename=${safe_cur}/",
+        ]
+        picked = run_capture_argv(move bin, move args, 0u64)
+    } else if std.sys.which("kdialog", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = ["--getexistingdirectory", safe_cur.clone(), "--title", "Choose FastShare Folder"]
+        picked = run_capture_argv(move bin, move args, 0u64)
+    } else if std.sys.which("osascript", std.sys.WhichMode.BinaryOnly) is .Some(bin) {
+        let args: Vec<str> = [
+            "-e", "POSIX path of (choose folder with prompt \"Choose FastShare Folder\")",
+        ]
+        picked = run_capture_argv(move bin, move args, 0u64)
+    }
     if is_safe_folder_path(picked) {
         return picked
     }
@@ -217,12 +314,17 @@ pub fn pick_folder_native(current: str) -> str needs { std.sys.Fs, std.sys.Proce
 }
 
 /// Parses optional `--port` and `--dir` CLI arguments.
-pub fn load_config(args: Vec<str>) -> AppConfig needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn load_config(args: Vec<str>) -> AppConfig needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let storage = load_storage_dir()
     let port = DEFAULT_PORT
     for i in 0..args.len() {
         if args[i] == "--dir" && i + 1 < args.len() {
-            storage = args[i + 1].clone()
+            let candidate = args[i + 1].trim()
+            if is_safe_folder_path(candidate) {
+                storage = candidate
+            } else {
+                std.sys.Stdio.eprintln("fastshare: ignoring unsafe --dir value")
+            }
         } else if args[i] == "--port" && i + 1 < args.len() {
             let parsed = std.num.parse_u64(args[i + 1]) catch {
                 std.Malformed { .. } => DEFAULT_PORT.to_u64(),

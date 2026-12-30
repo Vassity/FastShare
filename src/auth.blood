@@ -108,6 +108,9 @@ pub fn approve_request(
     if req.rejected || req.approved || now_ms > req.expires_at_ms {
         return .None
     }
+    if device_id.is_empty() || session_token.is_empty() {
+        return .None
+    }
     req.approved = true
     req.issued_token = session_token.clone()
     let hash = FastShare.media.sha256_str(session_token)
@@ -119,6 +122,26 @@ pub fn approve_request(
         last_seen_ms: now_ms,
         revoked: false,
     })
+}
+
+/// Returns and clears an approved pairing request's one-time session token from memory.
+pub fn consume_issued_token(mut req: FastShare.model.PairRequest) -> str {
+    let tok = req.issued_token.clone()
+    req.issued_token = ""
+    tok
+}
+
+/// Drops expired, rejected, and already-claimed pairing requests to keep memory flat.
+pub fn prune_pending(mut pending: Vec<FastShare.model.PairRequest>, now_ms: u64) {
+    let active = Vec.new<FastShare.model.PairRequest>()
+    for i in 0..pending.len() {
+        let p = pending[i]
+        let consumed = p.approved && p.issued_token.is_empty()
+        if now_ms <= p.expires_at_ms && !p.rejected && !consumed {
+            active.push(p.clone())
+        }
+    }
+    pending = move active
 }
 
 /// Verifies a supplied session token against non-revoked paired devices.

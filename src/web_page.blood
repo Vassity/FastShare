@@ -2,19 +2,23 @@ namespace FastShare.web_page
 
 /// Returns the ultra-fast, native-feeling Orca-themed FastShare app UI.
 /// Features: Orca left sidebar (PC), thumb-friendly bottom bar (phone),
-/// instant local upload previews, 3x parallel uploads, drag-and-drop,
-/// zero-flicker incremental updates, and verified ISO/IEC 18004 QR code.
+/// instant local upload previews, 4x parallel uploads, video poster thumbs,
+/// ETag-aware polling, search & filter bar, swipe lightbox, drag-and-drop,
+/// in-place multi-select toggling, PWA manifest/icon, and ISO/IEC 18004 QR code.
 pub fn html() -> str {
     r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <meta name="referrer" content="no-referrer" />
 <meta name="theme-color" content="#0f0f10" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="FastShare" />
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<link rel="apple-touch-icon" href="/icon.svg" />
+<link rel="manifest" href="/manifest.webmanifest" />
 <title>FastShare</title>
 <style>
 :root{
@@ -31,13 +35,15 @@ pub fn html() -> str {
   --green:#4cc38a;
   --amber:#e5b842;
   --red:#e5534b;
-  --rail-w:210px;
+  --rail-w:214px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:none;padding:0}
 a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .hide{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* App Shell */
 .shell{display:flex;height:100%;width:100%}
@@ -59,16 +65,17 @@ a{color:inherit;text-decoration:none}
 .pill-num{font-size:11px;font-weight:600;color:var(--muted);background:var(--bg);border:1px solid var(--line);padding:1px 6px;border-radius:999px}
 .pill-num.warn{color:var(--amber);border-color:#4b3e1b;background:#1d1a10}
 .rail-spacer{flex:1}
-.rail-foot{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
-.rail-meta{font-size:11px;color:var(--dim);padding:0 6px;display:flex;align-items:center;justify-content:space-between}
+.rail-foot{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.rail-folder-row{display:flex;align-items:center;gap:4px}
+.rail-meta{font-size:11px;color:var(--dim);padding:2px 6px 0;display:flex;align-items:center;justify-content:space-between}
 
 /* Main workspace column */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%;background:var(--bg);position:relative}
 .topbar{height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--line);gap:10px}
-.top-title{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}
-.top-sub{font-size:12px;color:var(--dim);font-weight:400}
-.actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
-.btn{height:30px;padding:0 12px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);transition:background .1s,border-color .1s}
+.top-title{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px;min-width:0}
+.top-sub{font-size:12px;color:var(--dim);font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions{display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
+.btn{height:30px;padding:0 11px;border-radius:7px;font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);transition:background .1s,border-color .1s}
 .btn:hover{background:var(--hover);border-color:var(--line-hi)}
 .btn.primary{background:var(--fg);color:#0f0f10;border-color:var(--fg);font-weight:600}
 .btn.primary:hover{background:#dadae0}
@@ -105,13 +112,24 @@ a{color:inherit;text-decoration:none}
 .qr-url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--muted);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .approve-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:#1b1a15}
 .pin-inline{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16px;font-weight:700;letter-spacing:4px;color:var(--amber)}
+.pend-more{font-size:11px;font-weight:600;color:var(--amber);margin-left:6px}
 .input{width:100%;height:40px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:15px;outline:none;margin:14px 0 10px}
 .input:focus{border-color:var(--line-hi)}
 .pin-big{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:18px 0 8px;color:var(--fg)}
 .foot-note{margin-top:14px;font-size:11.5px;color:var(--dim);text-align:center}
 
 /* Fast Gallery */
-.gallery-pad{padding:14px 16px 88px;max-width:1480px;margin:0 auto}
+.gallery-pad{padding:12px 16px 88px;max-width:1480px;margin:0 auto}
+.filter-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.search-input{flex:1;min-width:140px;max-width:280px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:12.5px;outline:none}
+.search-input:focus{border-color:var(--line-hi)}
+.search-input::placeholder{color:var(--dim)}
+.seg-mini{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:2px;gap:2px}
+.seg-mini-btn{height:24px;padding:0 9px;border-radius:5px;font-size:12px;font-weight:500;color:var(--muted)}
+.seg-mini-btn.active{background:var(--hover);color:var(--fg)}
+.filter-chip{height:28px;padding:0 9px;border-radius:999px;border:1px solid var(--line-hi);background:var(--elev);color:var(--fg);font-size:11.5px;display:inline-flex;align-items:center;gap:6px}
+.filter-chip button{color:var(--muted);font-size:14px;line-height:1;width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px}
+.filter-chip button:hover{color:var(--fg);background:var(--hover)}
 .upload-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin-bottom:12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--muted)}
 .prog-track{flex:1;height:4px;border-radius:999px;background:var(--hover);overflow:hidden;max-width:200px}
 .prog-fill{height:100%;background:var(--fg);width:0%;transition:width .08s}
@@ -121,7 +139,9 @@ a{color:inherit;text-decoration:none}
 .tile{position:relative;aspect-ratio:1/1;border-radius:7px;overflow:hidden;background:var(--surface);border:1px solid var(--line);cursor:pointer;transition:border-color .1s,transform .1s}
 .tile:hover{border-color:var(--line-hi)}
 .tile:active{transform:scale(.98)}
-.tile img,.tile video{width:100%;height:100%;object-fit:cover;display:block}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.tile-play-circle{width:34px;height:34px;border-radius:999px;background:rgba(15,15,16,.72);border:1px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;padding-left:2px}
 .tile-tag{position:absolute;bottom:6px;right:6px;font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:4px;background:rgba(15,15,16,.8);color:var(--fg);border:1px solid rgba(255,255,255,.1)}
 .tile-prog{position:absolute;inset:0;background:rgba(10,10,11,.45);display:flex;flex-direction:column;justify-content:flex-end;padding:8px}
 .tile-prog-bar{height:3px;border-radius:999px;background:rgba(255,255,255,.22);overflow:hidden}
@@ -131,7 +151,7 @@ a{color:inherit;text-decoration:none}
 .tile-err{position:absolute;inset:0;background:rgba(30,12,12,.72);display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:#ffb4b0;padding:6px;text-align:center}
 .tile-fallback{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;color:var(--muted);font-size:10.5px;word-break:break-all}
 .tile-ext{font-size:12px;font-weight:700;color:var(--fg);text-transform:uppercase;letter-spacing:.05em}
-.empty-gallery{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;font-size:13px}
+.empty-gallery{min-height:55vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--dim);text-align:center;font-size:13px;padding:24px}
 
 /* Mobile bottom bar (native app feel on iPhone/Android) */
 .bottom-bar{display:none;position:fixed;left:0;right:0;bottom:0;background:rgba(19,19,21,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));z-index:20;align-items:center;justify-content:space-between;gap:8px}
@@ -143,21 +163,25 @@ a{color:inherit;text-decoration:none}
 /* Drag-and-drop overlay (PC) */
 .drop-overlay{position:fixed;inset:0;background:rgba(15,15,16,.88);border:2px dashed var(--line-hi);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:18px;font-weight:600;color:var(--fg)}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--elev);border:1px solid var(--line-hi);color:var(--fg);padding:8px 14px;border-radius:8px;font-size:12.5px;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.55);max-width:90vw;text-align:center}
+.toast.ok{border-color:#264b37}
+.toast.err{border-color:#5a2826;color:#f5b7b4}
 
 /* Fullscreen Lightbox */
 .lightbox{position:fixed;inset:0;background:rgba(9,9,10,.97);z-index:70;display:flex;flex-direction:column}
 .lb-top{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--line);gap:8px;flex-shrink:0}
 .lb-name{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lb-meta{font-size:11.5px;color:var(--muted);margin-left:8px;white-space:nowrap}
-.lb-body{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden}
+.lb-count{font-size:11.5px;color:var(--dim);margin-right:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lb-body{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden;touch-action:pan-y}
 .lb-body img,.lb-body video{max-width:100%;max-height:100%;border-radius:6px;object-fit:contain}
+.lb-fallback{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:var(--muted);max-width:340px;padding:24px;border:1px dashed var(--line-hi);border-radius:12px}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:999px;background:rgba(24,24,27,.8);border:1px solid var(--line-hi);color:var(--fg);display:flex;align-items:center;justify-content:center;font-size:18px}
 .lb-nav.prev{left:14px}
 .lb-nav.next{right:14px}
 .lb-nav:hover{background:var(--hover)}
 
 /* Context menu (right-click delete/download on PC) */
-.ctx-menu{position:fixed;min-width:160px;background:var(--elev);border:1px solid var(--line-hi);border-radius:9px;padding:4px;z-index:80;box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.ctx-menu{position:fixed;min-width:184px;background:var(--elev);border:1px solid var(--line-hi);border-radius:9px;padding:4px;z-index:80;box-shadow:0 12px 32px rgba(0,0,0,.6)}
 .ctx-item{width:100%;height:32px;padding:0 10px;border-radius:6px;font-size:12.5px;display:flex;align-items:center;justify-content:space-between;color:var(--fg);text-align:left}
 .ctx-item:hover{background:var(--hover)}
 .ctx-item.danger{color:var(--red)}
@@ -185,7 +209,8 @@ a{color:inherit;text-decoration:none}
   .tile{border-radius:5px}
   .bottom-bar{display:flex}
   .toast{bottom:76px}
-  .lb-meta{display:none}
+  .lb-meta,.lb-count{display:none}
+  .search-input{max-width:none}
 }
 </style>
 </head>
@@ -201,7 +226,7 @@ a{color:inherit;text-decoration:none}
         </span>
         <span>FastShare</span>
       </div>
-      <span id="railDot" class="dot"></span>
+      <span id="railDot" class="dot" aria-hidden="true"></span>
     </div>
 
     <button class="nav-item" id="navGallery" type="button">
@@ -227,10 +252,12 @@ a{color:inherit;text-decoration:none}
     <div class="rail-spacer"></div>
     <div class="rail-foot">
       <button id="railSendBtn" class="btn primary" style="width:100%;height:34px" type="button">+ Send Photos</button>
-      <button id="railFolderBtn" class="btn ghost" style="width:100%;justify-content:space-between;padding:0 8px;height:28px;font-size:11.5px" type="button">
-        <span id="railFolderName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Pictures/FastShare</span>
-        <span style="color:var(--dim)">Folder</span>
-      </button>
+      <div class="rail-folder-row">
+        <button id="railFolderBtn" class="btn ghost" style="flex:1;min-width:0;justify-content:flex-start;padding:0 8px;height:28px;font-size:11.5px" type="button" title="Change save folder">
+          <span id="railFolderName" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Pictures/FastShare</span>
+        </button>
+        <button id="railOpenFolderBtn" class="btn ghost" style="height:28px;padding:0 7px;font-size:11px" type="button" title="Open folder in file manager" aria-label="Open folder">Open</button>
+      </div>
       <div class="rail-meta"><span>Home Wi-Fi · v1</span><span id="railSize">0 B</span></div>
     </div>
   </aside>
@@ -239,21 +266,23 @@ a{color:inherit;text-decoration:none}
   <div class="main">
     <header class="topbar">
       <div class="top-title">
-        <span id="topDot" class="dot"></span>
+        <span id="topDot" class="dot" aria-hidden="true"></span>
         <span id="topTitle">FastShare</span>
         <span id="topSub" class="top-sub"></span>
       </div>
       <div class="actions">
         <input id="picker" type="file" accept="image/*,video/*" multiple class="hide" />
+        <button id="topSelectAllBtn" class="btn ghost hide" type="button">Select All</button>
         <button id="topSelectBtn" class="btn ghost hide" type="button">Select</button>
         <button id="topDelSelBtn" class="btn hide" type="button" title="Hides from FastShare only — files stay safe on your PC">Remove from App (0)</button>
         <button id="topTrashSelBtn" class="btn danger hide" type="button" title="Moves selected files to your computer's Trash / Recycle Bin">Move to Trash (0)</button>
         <button id="topSendBtn" class="btn primary hide" type="button">+ Send</button>
         <button id="topPhonesBtn" class="btn ghost hide" type="button">Phones</button>
+        <button id="topDisconnectBtn" class="btn ghost hide" type="button" title="Forget this PC on this phone">Disconnect</button>
       </div>
     </header>
 
-    <div id="globalErr" class="err-banner hide"></div>
+    <div id="globalErr" class="err-banner hide" role="alert"></div>
 
     <div class="scroll-pane" id="scrollPane">
       <!-- Visible Boot Fallback -->
@@ -266,7 +295,7 @@ a{color:inherit;text-decoration:none}
         <div class="login-card">
           <div id="approveBar" class="approve-bar hide">
             <div>
-              <div style="font-size:13px;font-weight:600"><span id="pendName">iPhone</span> wants to connect</div>
+              <div style="font-size:13px;font-weight:600"><span id="pendName">iPhone</span> wants to connect<span id="pendMore" class="pend-more hide"></span></div>
               <div class="sub">PIN <span id="pendPin" class="pin-inline">------</span></div>
             </div>
             <div style="display:flex;gap:6px">
@@ -285,7 +314,7 @@ a{color:inherit;text-decoration:none}
             <section class="pane">
               <div class="label">Scan QR Code</div>
               <div class="qr-wrap">
-                <div id="qrBox" class="qr-frame"></div>
+                <div id="qrBox" class="qr-frame" aria-label="QR pairing code"></div>
                 <div id="qrUrl" class="qr-url"></div>
                 <div style="display:flex;gap:6px">
                   <button id="copyUrlBtn" class="btn" type="button">Copy Link</button>
@@ -306,14 +335,14 @@ a{color:inherit;text-decoration:none}
             <h1 class="heading">Connect to PC</h1>
             <p class="sub">Photos only — zero extra permissions.</p>
             <div id="phoneForm">
-              <input id="devName" class="input" type="text" placeholder="My iPhone" maxlength="36" />
+              <input id="devName" class="input" type="text" placeholder="My iPhone" maxlength="36" autocomplete="off" />
               <button id="pairBtn" class="btn primary" style="width:100%;height:40px" type="button">Connect</button>
             </div>
             <div id="phonePinBox" class="hide">
               <div id="phonePin" class="pin-big">------</div>
               <p id="phoneWait" class="sub" style="text-align:center">Confirm this PIN on your PC</p>
             </div>
-            <p id="phoneErr" class="sub" style="color:var(--red);margin-top:10px"></p>
+            <p id="phoneErr" class="sub" style="color:var(--red);margin-top:10px" role="alert"></p>
           </div>
         </div>
       </main>
@@ -322,7 +351,19 @@ a{color:inherit;text-decoration:none}
       <main id="galleryView" class="gallery-pad hide">
         <div id="installTip" class="install-tip hide">
           <span id="installTipText">Tip: tap <strong>Share → Add to Home Screen</strong> to use FastShare like a native app.</span>
-          <button id="installTipClose" class="btn ghost" style="height:24px;padding:0 6px" type="button">×</button>
+          <button id="installTipClose" class="btn ghost" style="height:24px;padding:0 6px" type="button" aria-label="Dismiss tip">×</button>
+        </div>
+        <div id="filterBar" class="filter-bar hide">
+          <input id="searchInput" class="search-input" type="search" placeholder="Search filename or device…" aria-label="Search gallery" />
+          <div class="seg-mini" role="group" aria-label="Filter media type">
+            <button class="seg-mini-btn kind-btn active" data-kind="all" type="button">All</button>
+            <button class="seg-mini-btn kind-btn" data-kind="image" type="button">Photos</button>
+            <button class="seg-mini-btn kind-btn" data-kind="video" type="button">Videos</button>
+          </div>
+          <span id="deviceChip" class="filter-chip hide">
+            <span id="deviceChipLabel">Device</span>
+            <button id="deviceChipClear" type="button" aria-label="Clear device filter">×</button>
+          </span>
         </div>
         <div id="uploadStrip" class="upload-strip hide">
           <span id="uploadLabel">Sending…</span>
@@ -336,7 +377,7 @@ a{color:inherit;text-decoration:none}
 </div>
 
 <!-- Phone Bottom App Bar -->
-<nav id="bottomBar" class="bottom-bar hide">
+<nav id="bottomBar" class="bottom-bar hide" aria-label="Gallery views">
   <div class="seg-tabs">
     <button class="seg-btn tab-btn active" data-tab="order" type="button">Order</button>
     <button class="seg-btn tab-btn" data-tab="date" type="button">Date</button>
@@ -352,13 +393,14 @@ a{color:inherit;text-decoration:none}
 </div>
 
 <!-- Fullscreen Lightbox -->
-<div id="lightbox" class="lightbox hide">
+<div id="lightbox" class="lightbox hide" role="dialog" aria-modal="true" aria-label="Media preview">
   <div class="lb-top">
     <div style="display:flex;align-items:baseline;min-width:0">
       <span id="lbName" class="lb-name"></span>
       <span id="lbMeta" class="lb-meta"></span>
     </div>
     <div class="actions">
+      <span id="lbCount" class="lb-count"></span>
       <button id="lbRemove" class="btn" type="button" title="Hides from FastShare only — keeps the file safe on your PC and phone">Remove from App</button>
       <button id="lbDelete" class="btn danger hide" type="button" title="Moves this file to your computer's Trash / Recycle Bin (recoverable)">Move to Trash</button>
       <a id="lbDownload" class="btn" download>Download</a>
@@ -366,13 +408,13 @@ a{color:inherit;text-decoration:none}
     </div>
   </div>
   <div id="lbBody" class="lb-body">
-    <button id="lbPrev" class="lb-nav prev" type="button" aria-label="Previous">‹</button>
+    <button id="lbPrev" class="lb-nav prev" type="button" aria-label="Previous photo">‹</button>
     <div id="lbMedia" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
-    <button id="lbNext" class="lb-nav next" type="button" aria-label="Next">›</button>
+    <button id="lbNext" class="lb-nav next" type="button" aria-label="Next photo">›</button>
   </div>
 </div>
 
-<div id="folderModal" class="modal-back hide">
+<div id="folderModal" class="modal-back hide" role="dialog" aria-modal="true" aria-label="Choose save folder">
   <div class="modal-card">
     <div class="label" style="margin-bottom:6px">Save Location</div>
     <h2 class="heading" style="font-size:16px">Choose Photo Folder</h2>
@@ -380,6 +422,7 @@ a{color:inherit;text-decoration:none}
     <div id="folderCurPath" class="path-box">—</div>
     <div style="display:flex;gap:8px;margin-bottom:10px">
       <button id="folderBrowseBtn" class="btn primary" style="flex:1;height:36px" type="button">Choose Folder…</button>
+      <button id="folderOpenBtn" class="btn" style="height:36px" type="button">Open</button>
       <button id="folderCloseBtn" class="btn" style="height:36px" type="button">Close</button>
     </div>
     <div class="label" style="margin:12px 0 4px">Or paste a folder path</div>
@@ -387,18 +430,18 @@ a{color:inherit;text-decoration:none}
       <input id="folderInput" class="input" style="margin:0;height:34px;font-size:12.5px" type="text" placeholder="/path/to/your/photos" />
       <button id="folderSaveBtn" class="btn" style="height:34px" type="button">Save</button>
     </div>
-    <p id="folderErr" class="sub" style="color:var(--red);margin-top:8px"></p>
+    <p id="folderErr" class="sub" style="color:var(--red);margin-top:8px" role="alert"></p>
   </div>
 </div>
 
-<div id="ctxMenu" class="ctx-menu hide">
-  <button id="ctxOpen" class="ctx-item" type="button">Open</button>
-  <a id="ctxDownload" class="ctx-item" download>Download</a>
-  <button id="ctxRemove" class="ctx-item" type="button">Remove from App (keep file)</button>
-  <button id="ctxDelete" class="ctx-item danger" type="button">Move to Trash</button>
+<div id="ctxMenu" class="ctx-menu hide" role="menu">
+  <button id="ctxOpen" class="ctx-item" type="button" role="menuitem">Open</button>
+  <a id="ctxDownload" class="ctx-item" download role="menuitem">Download</a>
+  <button id="ctxRemove" class="ctx-item" type="button" role="menuitem">Remove from App (keep file)</button>
+  <button id="ctxDelete" class="ctx-item danger" type="button" role="menuitem">Move to Trash</button>
 </div>
 
-<div id="toast" class="toast hide"></div>
+<div id="toast" class="toast hide" role="status" aria-live="polite"></div>
 
 <script>
 // Safe storage helpers
@@ -479,19 +522,48 @@ var hash=location.hash||"",hostMatch=hash.match(/host=([a-fA-F0-9]+)/),pairMatch
 var hostKey=hostMatch?hostMatch[1]:safeGet(sessionStorage,KEY_HOST);
 if(hostMatch){safeSet(sessionStorage,KEY_HOST,hostKey);safeClearHash();}
 var phoneKey=safeGet(localStorage,KEY_PHONE);
-var isPC=!!hostKey,screen="login",activeTab="order",filterDevice="";
+var isPC=!!hostKey,screen="login",activeTab="order",filterDevice="",kindFilter="all",searchQuery="";
 var items=[],visibleItems=[],devices=[],pending=[],pairingUrl="",lastRenderedQr="",lastGallerySig="",storageDir="";
-var toastTimer=null,lbIdx=-1,lbDeleteArmed=false,lbRemoveArmed=false,localUploads=[],selectMode=false,selectedIds={},ctxItem=null,localThumbCache={};
+var hostEtag="",phoneEtag="",pollTimer=null,pairPollSeq=0;
+var toastTimer=null,lbIdx=-1,lbDeleteArmed=false,lbRemoveArmed=false,lbArmTimer=null;
+var activeUploadCount=0,selectMode=false,selectedIds={},ctxItem=null,localThumbCache={};
+var isSafari=/^((?!chrome|android).)*safari/i.test(navigator.userAgent||"")||/iPhone|iPad|iPod/i.test(navigator.userAgent||"");
 
 function $(id){return document.getElementById(id);}
 function show(el,on){if(el)el.classList.toggle("hide",!on);}
 function fmtSize(b){if(b<1024)return b+" B";var k=b/1024;if(k<1024)return Math.round(k)+" KB";if(k<1048576)return (k/1024).toFixed(1)+" MB";return (k/1048576).toFixed(2)+" GB";}
 function escapeHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
-function toast(msg){var el=$("toast");el.textContent=msg;show(el,true);clearTimeout(toastTimer);toastTimer=setTimeout(function(){show(el,false);},2400);}
+function toast(msg,kind){
+  var el=$("toast");
+  el.textContent=msg;
+  el.className="toast"+(kind==="err"?" err":(kind==="ok"?" ok":""));
+  show(el,true);
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){show(el,false);},2600);
+}
+function revokeThumb(id){
+  if(localThumbCache[id]){
+    try{URL.revokeObjectURL(localThumbCache[id]);}catch(e){}
+    delete localThumbCache[id];
+  }
+}
+function clearThumbCache(){
+  Object.keys(localThumbCache).forEach(function(id){revokeThumb(id);});
+}
 function fileUrl(id,dl){var q=isPC?("h="+encodeURIComponent(hostKey)):("k="+encodeURIComponent(phoneKey));if(dl)q+="&dl=1";return "/api/media/"+encodeURIComponent(id)+"/file?"+q;}
 function thumbUrl(id){if(localThumbCache[id])return localThumbCache[id];var q=isPC?("h="+encodeURIComponent(hostKey)):("k="+encodeURIComponent(phoneKey));return "/api/media/"+encodeURIComponent(id)+"/thumb?"+q;}
 function authHeaders(extra){var h=Object.assign({},extra||{});if(isPC)h["X-FastShare-Host"]=hostKey;else h["X-FastShare-Key"]=phoneKey;return h;}
 function setDots(cls){if($("railDot"))$("railDot").className="dot "+cls;if($("topDot"))$("topDot").className="dot "+cls;}
+
+function updateFilterBar(){
+  var showBar=screen==="gallery"&&(items.length>0||!!filterDevice||!!searchQuery||kindFilter!=="all");
+  show($("filterBar"),showBar);
+  if(filterDevice){
+    var dName=(devices.find(function(d){return d.id===filterDevice;})||{}).name||"Device";
+    $("deviceChipLabel").textContent="Device: "+dName;
+    show($("deviceChip"),true);
+  }else show($("deviceChip"),false);
+}
 
 function setScreen(next){
   screen=next;
@@ -505,14 +577,16 @@ function setScreen(next){
   show($("topSendBtn"),g);
   show($("topPhonesBtn"),g&&isPC);
   show($("topSelectBtn"),g&&isPC);
-  if(!g||!isPC){selectMode=false;selectedIds={};show($("topDelSelBtn"),false);show($("topTrashSelBtn"),false);}
+  show($("topDisconnectBtn"),g&&!isPC);
+  if(!g||!isPC){selectMode=false;selectedIds={};show($("topSelectAllBtn"),false);show($("topDelSelBtn"),false);show($("topTrashSelBtn"),false);}
   updateSelectButtons();
+  updateFilterBar();
   if(g&&!isPC)maybeShowInstallTip();
   else show($("installTip"),false);
   if($("navGallery"))$("navGallery").classList.toggle("active",g);
   if($("navPhones"))$("navPhones").classList.toggle("active",!g);
   $("topTitle").textContent=g?(filterDevice?((devices.find(function(d){return d.id===filterDevice;})||{}).name||"Gallery"):"Gallery"):(isPC?"Connect Phone":"FastShare");
-  $("topSub").textContent=g?(items.length+" items"):"";
+  $("topSub").textContent=g?(visibleItems.length+" item"+(visibleItems.length===1?"":"s")):"";
   if(g){lastGallerySig="";renderGallery();}
 }
 
@@ -546,6 +620,9 @@ function renderPCState(){
   if(pending.length){
     var p=pending[0];
     $("pendName").textContent=p.device_name;$("pendPin").textContent=p.pin;
+    var more=$("pendMore");
+    if(pending.length>1){more.textContent="+"+(pending.length-1)+" more";show(more,true);}
+    else show(more,false);
     $("approveBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/approve","Connected "+p.device_name);};
     $("rejectBtn").onclick=function(){hostAction("/api/host/pair/"+encodeURIComponent(p.id)+"/reject","Denied");};
     show($("approveBar"),true);
@@ -560,7 +637,7 @@ function renderPCState(){
       var row=document.createElement("div");row.className="phone-row";
       var count=items.filter(function(it){return it.device_id===d.id;}).length;
       row.innerHTML='<div><div class="phone-name"><span class="dot ok"></span>'+escapeHtml(d.name)+'</div><div class="phone-meta">'+count+' item'+(count===1?"":"s")+'</div></div>';
-      var del=document.createElement("button");del.className="phone-del";del.title="Disconnect";del.textContent="×";
+      var del=document.createElement("button");del.className="phone-del";del.title="Disconnect";del.setAttribute("aria-label","Disconnect "+d.name);del.textContent="×";
       del.onclick=function(e){e.stopPropagation();hostAction("/api/host/devices/"+encodeURIComponent(d.id)+"/revoke","Disconnected "+d.name);};
       row.appendChild(del);
       row.onclick=function(){filterDevice=d.id;setScreen("gallery");};
@@ -576,11 +653,13 @@ function renderPCState(){
 
 function selectedCount(){return Object.keys(selectedIds).length;}
 function updateSelectButtons(){
-  if(!isPC||screen!=="gallery"){show($("topSelectBtn"),false);show($("topDelSelBtn"),false);show($("topTrashSelBtn"),false);return;}
+  if(!isPC||screen!=="gallery"){show($("topSelectBtn"),false);show($("topSelectAllBtn"),false);show($("topDelSelBtn"),false);show($("topTrashSelBtn"),false);return;}
   $("topSelectBtn").textContent=selectMode?"Done":"Select";
   var n=selectedCount();
   $("topDelSelBtn").textContent="Remove from App ("+n+")";
   $("topTrashSelBtn").textContent="Move to Trash ("+n+")";
+  $("topSelectAllBtn").textContent=(n>0&&n>=visibleItems.length)?"Clear All":"Select All";
+  show($("topSelectAllBtn"),selectMode&&visibleItems.length>0);
   show($("topDelSelBtn"),selectMode&&n>0);
   show($("topTrashSelBtn"),selectMode&&n>0);
 }
@@ -589,6 +668,20 @@ function toggleSelectMode(){
   if(!selectMode)selectedIds={};
   updateSelectButtons();
   lastGallerySig="";renderGallery();
+}
+function toggleSelectAll(){
+  if(!isPC||!selectMode)return;
+  var allSelected=visibleItems.length>0&&visibleItems.every(function(it){return !!selectedIds[it.id];});
+  if(allSelected){selectedIds={};}
+  else{visibleItems.forEach(function(it){selectedIds[it.id]=true;});}
+  document.querySelectorAll("#galleryContent .tile").forEach(function(el){
+    var id=el.dataset.id;if(!id)return;
+    var on=!!selectedIds[id];
+    el.classList.toggle("selected",on);
+    var chk=el.querySelector(".tile-check");
+    if(chk)chk.textContent=on?"✓":"";
+  });
+  updateSelectButtons();
 }
 function maybeShowInstallTip(){
   var standalone=(window.navigator&&window.navigator.standalone)||(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches);
@@ -606,55 +699,90 @@ function openCtx(e,it){
   $("ctxDownload").setAttribute("download",it.filename);
   var m=$("ctxMenu");
   show(m,true);
-  var x=Math.min(e.clientX,window.innerWidth-176);
-  var y=Math.min(e.clientY,window.innerHeight-120);
+  var mh=m.offsetHeight||144,mw=m.offsetWidth||190;
+  var x=Math.min(e.clientX,window.innerWidth-mw-8);
+  var y=Math.min(e.clientY,window.innerHeight-mh-8);
   m.style.left=Math.max(8,x)+"px";
   m.style.top=Math.max(8,y)+"px";
 }
+async function runParallel(ids,concurrency,fn){
+  var next=0,ok=0;
+  async function worker(){
+    while(next<ids.length){
+      var id=ids[next++];
+      if(await fn(id))ok++;
+    }
+  }
+  var workers=[];for(var i=0;i<Math.min(concurrency,ids.length);i++)workers.push(worker());
+  await Promise.all(workers);
+  return ok;
+}
 async function hideIds(ids){
   if(!ids.length)return;
-  var ok=0;
-  for(var i=0;i<ids.length;i++){
+  var ok=await runParallel(ids,4,async function(id){
     try{
-      var r=await fetch("/api/media/"+encodeURIComponent(ids[i])+"/hide",{method:"POST",headers:authHeaders()});
-      if(r.ok){ok++;delete selectedIds[ids[i]];}
+      var r=await fetch("/api/media/"+encodeURIComponent(id)+"/hide",{method:"POST",headers:authHeaders()});
+      if(r.ok){delete selectedIds[id];revokeThumb(id);return true;}
     }catch(e){}
-  }
-  if(ok)toast("Removed "+ok+" from FastShare (files kept safe in folder)");
+    return false;
+  });
+  if(ok)toast("Removed "+ok+" from FastShare (files kept safe in folder)","ok");
+  else toast("Could not remove item","err");
+  hostEtag="";phoneEtag="";
   if(isPC)await pollHost();else await pollPhone();
   updateSelectButtons();
   lastGallerySig="";renderGallery();
 }
 async function deleteIds(ids){
   if(!isPC||!ids.length)return;
-  var ok=0;
-  for(var i=0;i<ids.length;i++){
+  var ok=await runParallel(ids,4,async function(id){
     try{
-      var r=await fetch("/api/host/media/"+encodeURIComponent(ids[i])+"/delete",{method:"POST",headers:{"X-FastShare-Host":hostKey}});
-      if(r.ok){ok++;delete selectedIds[ids[i]];}
+      var r=await fetch("/api/host/media/"+encodeURIComponent(id)+"/delete",{method:"POST",headers:{"X-FastShare-Host":hostKey}});
+      if(r.ok){delete selectedIds[id];revokeThumb(id);return true;}
     }catch(e){}
-  }
-  if(ok)toast("Moved "+ok+" file"+(ok===1?"":"s")+" to Trash");
+    return false;
+  });
+  if(ok)toast("Moved "+ok+" file"+(ok===1?"":"s")+" to Trash","ok");
+  else toast("Could not move to Trash","err");
+  hostEtag="";
   await pollHost();
   updateSelectButtons();
   lastGallerySig="";renderGallery();
 }
 
+function makeFallback(ext,name,isVideo){
+  var fb=document.createElement("div");fb.className="tile-fallback";
+  fb.innerHTML='<div class="tile-ext">'+(isVideo?"▶ ":"")+escapeHtml(ext||"FILE")+'</div><div>'+escapeHtml(name)+'</div>';
+  return fb;
+}
 function tileNode(it,idx){
   var isSel=!!selectedIds[it.id];
-  var tile=document.createElement("div");tile.className="tile"+(selectMode&&isSel?" selected":"");
-  var url=thumbUrl(it.id),ext=(it.ext||"").toLowerCase();
-  var isSafari=/^((?!chrome|android).)*safari/i.test(navigator.userAgent||"")||/iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+  var tile=document.createElement("div");
+  tile.className="tile"+(selectMode&&isSel?" selected":"");
+  tile.dataset.id=it.id;
+  var ext=(it.ext||"").toLowerCase();
+  var isVid=it.kind_label==="video";
   var inlineExts=isSafari?["jpg","jpeg","png","gif","webp","avif","heic","heif"]:["jpg","jpeg","png","gif","webp","avif"];
   var canInline=inlineExts.indexOf(ext)>=0;
-  if(it.kind_label==="video"){
-    var v=document.createElement("video");v.src=fileUrl(it.id,false);v.muted=true;v.playsInline=true;v.preload="metadata";tile.appendChild(v);
-    var tag=document.createElement("span");tag.className="tile-tag";tag.textContent="VIDEO";tile.appendChild(tag);
+  if(isVid){
+    // Load lightweight poster thumbnail only (never fetch full multi-MB video bytes in the grid!)
+    if(localThumbCache[it.id]){
+      var vi=document.createElement("img");vi.src=localThumbCache[it.id];vi.loading="lazy";vi.decoding="async";vi.alt=it.filename;
+      vi.onerror=function(){vi.replaceWith(makeFallback(ext||"VIDEO",it.filename,true));};
+      tile.appendChild(vi);
+    }else{
+      tile.appendChild(makeFallback(ext||"VIDEO",it.filename,true));
+    }
+    var play=document.createElement("div");play.className="tile-play";
+    play.innerHTML='<span class="tile-play-circle" aria-hidden="true">▶</span>';
+    tile.appendChild(play);
+    var tag=document.createElement("span");tag.className="tile-tag";tag.textContent=(ext||"VIDEO").toUpperCase();tile.appendChild(tag);
   }else if(canInline){
-    var img=document.createElement("img");img.src=url;img.loading="lazy";img.decoding="async";img.alt=it.filename;tile.appendChild(img);
+    var img=document.createElement("img");img.src=thumbUrl(it.id);img.loading="lazy";img.decoding="async";img.alt=it.filename;
+    img.onerror=function(){img.replaceWith(makeFallback(ext||"FILE",it.filename,false));};
+    tile.appendChild(img);
   }else{
-    var fb=document.createElement("div");fb.className="tile-fallback";
-    fb.innerHTML='<div class="tile-ext">'+escapeHtml(ext||"FILE")+'</div><div>'+escapeHtml(it.filename)+'</div>';tile.appendChild(fb);
+    tile.appendChild(makeFallback(ext||"FILE",it.filename,false));
   }
   if(selectMode&&isPC){
     var chk=document.createElement("div");chk.className="tile-check";chk.textContent=isSel?"✓":"";
@@ -664,29 +792,52 @@ function tileNode(it,idx){
     if(selectMode&&isPC){
       if(selectedIds[it.id])delete selectedIds[it.id];
       else selectedIds[it.id]=true;
+      var on=!!selectedIds[it.id];
+      tile.classList.toggle("selected",on);
+      var chkEl=tile.querySelector(".tile-check");
+      if(chkEl)chkEl.textContent=on?"✓":"";
       updateSelectButtons();
-      lastGallerySig="";renderGallery();
       return;
     }
-    openLightbox(idx);
+    var curIdx=visibleItems.findIndex(function(x){return x.id===it.id;});
+    openLightbox(curIdx>=0?curIdx:idx);
   };
   tile.oncontextmenu=function(e){openCtx(e,it);};
   return tile;
 }
 
-function renderGallery(){
+function getFilteredItems(){
+  var q=(searchQuery||"").trim().toLowerCase();
   var list=items.slice().reverse();
   if(filterDevice)list=list.filter(function(it){return it.device_id===filterDevice;});
+  if(kindFilter!=="all")list=list.filter(function(it){return it.kind_label===kindFilter;});
+  if(q)list=list.filter(function(it){
+    return (it.filename||"").toLowerCase().indexOf(q)>=0 ||
+           (it.device_name||"").toLowerCase().indexOf(q)>=0 ||
+           (it.date_day||"").toLowerCase().indexOf(q)>=0;
+  });
+  return list;
+}
+
+function renderGallery(){
+  var list=getFilteredItems();
   visibleItems=list;
-  var sig=activeTab+"|"+filterDevice+"|"+(selectMode?"S":"N")+"|"+Object.keys(selectedIds).sort().join(",")+"|"+list.map(function(x){return x.id;}).join(",");
+  updateFilterBar();
+  var sig=activeTab+"|"+filterDevice+"|"+kindFilter+"|"+searchQuery+"|"+(selectMode?"S":"N")+"|"+list.map(function(x){return x.id+(localThumbCache[x.id]?"T":"");}).join(",");
   if(sig===lastGallerySig)return;
   lastGallerySig=sig;
   var fn=(isPC&&storageDir)?storageDir.replace(/\/+$/,"").split(/[\\/]/).pop():"";
   $("topSub").textContent=list.length+" item"+(list.length===1?"":"s")+(fn?" · "+fn:"");
   var root=$("galleryContent");
-  if(!list.length&&!localUploads.length){
-    root.innerHTML='<div class="empty-gallery"><div>No photos yet</div><button class="btn primary" id="emptySend" type="button">+ Send Photos</button></div>';
-    $("emptySend").onclick=function(){$("picker").click();};
+  if(!list.length&&activeUploadCount===0){
+    var isFiltered=!!(filterDevice||searchQuery||kindFilter!=="all");
+    if(isFiltered){
+      root.innerHTML='<div class="empty-gallery"><div>No matching photos or videos</div><button class="btn" id="clearFiltersBtn" type="button">Clear Filters</button></div>';
+      $("clearFiltersBtn").onclick=function(){filterDevice="";kindFilter="all";searchQuery="";$("searchInput").value="";document.querySelectorAll(".kind-btn").forEach(function(b){b.classList.toggle("active",b.dataset.kind==="all");});lastGallerySig="";renderGallery();};
+    }else{
+      root.innerHTML='<div class="empty-gallery"><div>No photos yet'+(isPC?" — drop files anywhere or click below":"")+'</div><button class="btn primary" id="emptySend" type="button">+ Send Photos</button></div>';
+      $("emptySend").onclick=function(){$("picker").click();};
+    }
     return;
   }
   root.innerHTML="";
@@ -701,7 +852,10 @@ function renderGallery(){
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push({it:it,i:i});
   });
-  groups.forEach(function(arr,k){
+  var entries=Array.from(groups.entries());
+  if(activeTab==="date")entries.sort(function(a,b){return a[0]<b[0]?1:(a[0]>b[0]?-1:0);});
+  entries.forEach(function(pair){
+    var k=pair[0],arr=pair[1];
     var h=document.createElement("div");h.className="group-hdr";h.textContent=k+" ("+arr.length+")";root.appendChild(h);
     var g=document.createElement("div");g.className="grid";
     arr.forEach(function(entry){g.appendChild(tileNode(entry.it,entry.i));});
@@ -709,101 +863,151 @@ function renderGallery(){
   });
 }
 
+function resetLbArms(){
+  lbDeleteArmed=false;lbRemoveArmed=false;
+  clearTimeout(lbArmTimer);lbArmTimer=null;
+  $("lbRemove").textContent="Remove from App";
+  $("lbDelete").textContent="Move to Trash";
+}
+function armLbReset(){
+  clearTimeout(lbArmTimer);
+  lbArmTimer=setTimeout(resetLbArms,4000);
+}
 function preloadNeighbor(idx){
   if(idx<0||idx>=visibleItems.length)return;
   var it=visibleItems[idx];
-  if(it&&it.kind_label!=="video"){var p=new Image();p.src=fileUrl(it.id,false);}
+  if(it&&it.kind_label!=="video"){
+    var ext=(it.ext||"").toLowerCase();
+    if(isSafari||["heic","heif"].indexOf(ext)<0){var p=new Image();p.src=fileUrl(it.id,false);}
+  }
 }
 function openLightbox(idx){
   if(idx<0||idx>=visibleItems.length)return;
-  lbIdx=idx;lbDeleteArmed=false;lbRemoveArmed=false;
+  lbIdx=idx;resetLbArms();
   var it=visibleItems[idx];
   $("lbName").textContent=it.filename;
   $("lbMeta").textContent=it.device_name+" · "+fmtSize(it.size_bytes)+" · "+it.date_day;
+  $("lbCount").textContent=(idx+1)+" / "+visibleItems.length;
   $("lbDownload").href=fileUrl(it.id,true);
   $("lbDownload").setAttribute("download",it.filename);
-  $("lbRemove").textContent="Remove from App";
-  var delBtn=$("lbDelete");delBtn.textContent="Move to Trash";show(delBtn,isPC);
+  show($("lbDelete"),isPC);
   show($("lbPrev"),visibleItems.length>1);show($("lbNext"),visibleItems.length>1);
   var body=$("lbMedia");body.innerHTML="";
-  var url=fileUrl(it.id,false);
-  if(it.kind_label==="video"){var v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;body.appendChild(v);}
-  else{var img=document.createElement("img");img.src=url;img.alt=it.filename;body.appendChild(img);}
+  var url=fileUrl(it.id,false),ext=(it.ext||"").toLowerCase();
+  if(it.kind_label==="video"){
+    var v=document.createElement("video");v.src=url;v.controls=true;v.autoplay=true;v.playsInline=true;body.appendChild(v);
+  }else if(!isSafari&&(ext==="heic"||ext==="heif")){
+    var box=document.createElement("div");box.className="lb-fallback";
+    box.innerHTML='<div class="tile-ext">'+escapeHtml(ext.toUpperCase())+'</div><div>'+escapeHtml(it.filename)+'</div><div class="sub">This browser cannot preview HEIC inline. Original file is untouched — click Download above to open it.</div>';
+    body.appendChild(box);
+  }else{
+    var img=document.createElement("img");img.src=url;img.alt=it.filename;
+    img.onerror=function(){
+      var box=document.createElement("div");box.className="lb-fallback";
+      box.innerHTML='<div class="tile-ext">UNAVAILABLE</div><div>Could not load '+escapeHtml(it.filename)+'</div>';
+      img.replaceWith(box);
+    };
+    body.appendChild(img);
+  }
   show($("lightbox"),true);
   if(visibleItems.length>1){preloadNeighbor((idx+1)%visibleItems.length);preloadNeighbor((idx-1+visibleItems.length)%visibleItems.length);}
 }
-function closeLightbox(){show($("lightbox"),false);$("lbMedia").innerHTML="";lbIdx=-1;lbDeleteArmed=false;lbRemoveArmed=false;}
+function closeLightbox(){show($("lightbox"),false);$("lbMedia").innerHTML="";lbIdx=-1;resetLbArms();}
 function stepLightbox(dir){if(lbIdx<0||visibleItems.length<2)return;openLightbox((lbIdx+dir+visibleItems.length)%visibleItems.length);}
 
 async function removeCurrent(){
   if(lbIdx<0)return;
-  if(!lbRemoveArmed){lbRemoveArmed=true;$("lbRemove").textContent="Keep File & Remove";return;}
+  if(!lbRemoveArmed){lbRemoveArmed=true;$("lbRemove").textContent="Keep File & Remove";armLbReset();return;}
   var it=visibleItems[lbIdx];
   closeLightbox();
   await hideIds([it.id]);
 }
 async function deleteCurrent(){
   if(!isPC||lbIdx<0)return;
-  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Confirm Trash";return;}
+  if(!lbDeleteArmed){lbDeleteArmed=true;$("lbDelete").textContent="Confirm Trash";armLbReset();return;}
   var it=visibleItems[lbIdx];
-  await hostAction("/api/host/media/"+encodeURIComponent(it.id)+"/delete","Moved to Trash: "+it.filename);
-  closeLightbox();lastGallerySig="";renderGallery();
+  closeLightbox();
+  await deleteIds([it.id]);
 }
 
 async function hostAction(url,msg){
   try{
     var r=await fetch(url,{method:"POST",headers:{"X-FastShare-Host":hostKey}});
-    if(r.ok){if(msg)toast(msg);await pollHost();}
-    else toast("Action failed ("+r.status+")");
-  }catch(e){toast("Connection error");}
+    if(r.ok){if(msg)toast(msg,"ok");hostEtag="";await pollHost();}
+    else toast("Action failed ("+r.status+")","err");
+  }catch(e){toast("Connection error","err");}
+}
+
+function scheduleNextPoll(){
+  clearTimeout(pollTimer);
+  if(document.hidden)return;
+  var delay=isPC?((pending.length||activeUploadCount)?900:1500):((activeUploadCount)?1000:2000);
+  pollTimer=setTimeout(function(){if(isPC)pollHost();else pollPhone();},delay);
 }
 
 async function pollHost(){
   if(document.hidden)return;
   try{
-    var r=await fetch("/api/host/state",{headers:{"X-FastShare-Host":hostKey}});
+    var headers={"X-FastShare-Host":hostKey};
+    if(hostEtag)headers["If-None-Match"]=hostEtag;
+    var r=await fetch("/api/host/state",{headers:headers});
     if(r.status===401){showErr("PC session expired. Reopen FastShare from the bar.");return;}
-    if(!r.ok)return;
+    if(r.status===304){showErr("");setDots(pending.length?"wait":(devices.length?"ok":""));scheduleNextPoll();return;}
+    if(!r.ok){scheduleNextPoll();return;}
+    hostEtag=r.headers.get("ETag")||"";
     showErr("");
     var d=await r.json();
     pairingUrl=d.pairing_url||pairingUrl;storageDir=d.storage_dir||storageDir;devices=d.devices||[];pending=d.pending||[];items=d.items||[];
     renderPCState();
     if(screen==="gallery")renderGallery();
   }catch(e){setDots("bad");}
+  scheduleNextPoll();
 }
 
 async function pollPhone(){
   if(!phoneKey||document.hidden)return;
   try{
-    var r=await fetch("/api/media",{headers:{"X-FastShare-Key":phoneKey}});
-    if(r.status===401){safeDel(localStorage,KEY_PHONE);phoneKey="";setScreen("login");$("phoneErr").textContent="Disconnected from PC.";return;}
-    if(!r.ok)return;
+    var headers={"X-FastShare-Key":phoneKey};
+    if(phoneEtag)headers["If-None-Match"]=phoneEtag;
+    var r=await fetch("/api/media",{headers:headers});
+    if(r.status===401){safeDel(localStorage,KEY_PHONE);phoneKey="";phoneEtag="";clearThumbCache();setScreen("login");$("phoneErr").textContent="Disconnected from PC.";return;}
+    if(r.status===304){setDots("ok");scheduleNextPoll();return;}
+    if(!r.ok){scheduleNextPoll();return;}
+    phoneEtag=r.headers.get("ETag")||"";
     var d=await r.json();items=d.items||[];setDots("ok");
     if(screen==="gallery")renderGallery();
   }catch(e){setDots("bad");}
+  scheduleNextPoll();
 }
+
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden){if(isPC)pollHost();else if(phoneKey)pollPhone();}
+});
 
 async function startPhonePair(){
   $("phoneErr").textContent="";
   var token=pairMatch?pairMatch[1]:"";
   if(!token){$("phoneErr").textContent="Scan the QR code shown on your PC.";return;}
   var name=($("devName").value||"").trim()||"My iPhone";
+  var seq=++pairPollSeq;
   try{
     var r=await fetch("/api/pair/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:token,device_name:name})});
     var d=await r.json();
+    if(seq!==pairPollSeq)return;
     if(!r.ok){$("phoneErr").textContent="QR expired. Refresh QR on PC.";return;}
     show($("phoneForm"),false);show($("phonePinBox"),true);$("phonePin").textContent=d.pin;setDots("wait");
     for(var i=0;i<240;i++){
       await new Promise(function(res){setTimeout(res,800);});
+      if(seq!==pairPollSeq)return;
       var sr=await fetch("/api/pair/status/"+encodeURIComponent(d.id));
       var sd=await sr.json();
-      if(sd.status==="approved"&&sd.token){phoneKey=sd.token;safeSet(localStorage,KEY_PHONE,phoneKey);safeClearHash();await pollPhone();setScreen("gallery");return;}
+      if(sd.status==="approved"&&sd.token){phoneKey=sd.token;phoneEtag="";safeSet(localStorage,KEY_PHONE,phoneKey);safeClearHash();await pollPhone();setScreen("gallery");return;}
       if(sd.status==="rejected"||sd.status==="expired"){$("phoneWait").textContent="Request "+sd.status+".";show($("phoneForm"),true);return;}
     }
-  }catch(e){$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";}
+  }catch(e){if(seq===pairPollSeq)$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";}
 }
 
-// === Instant Local Preview + 3x Parallel Fast Upload ===
+// === Instant Local Preview + 4x Parallel Fast Upload (with blob leak cleanup & video poster thumbs) ===
 function createPreviewCard(file){
   var tile=document.createElement("div");tile.className="tile";
   var objUrl="";
@@ -811,21 +1015,25 @@ function createPreviewCard(file){
   var isVid=(file.type||"").indexOf("video/")===0;
   if(objUrl&&!isVid){var img=document.createElement("img");img.src=objUrl;tile.appendChild(img);}
   else if(objUrl&&isVid){var v=document.createElement("video");v.src=objUrl;v.muted=true;v.playsInline=true;tile.appendChild(v);}
-  else{tile.innerHTML='<div class="tile-fallback"><div class="tile-ext">...</div><div>'+escapeHtml(file.name||"file")+'</div></div>';}
+  else{tile.appendChild(makeFallback("...",file.name||"file",isVid));}
   var ov=document.createElement("div");ov.className="tile-prog";
   var lbl=document.createElement("div");lbl.className="tile-prog-lbl";lbl.textContent="0%";
   var bar=document.createElement("div");bar.className="tile-prog-bar";
   var fill=document.createElement("div");fill.className="tile-prog-fill";
   bar.appendChild(fill);ov.appendChild(lbl);ov.appendChild(bar);tile.appendChild(ov);
   return {
-    el:tile,objUrl:objUrl,
+    el:tile,objUrl:objUrl,isVid:isVid,
     progress:function(p){lbl.textContent=p+"%";fill.style.width=p+"%";},
     done:function(dup){
       if(ov.parentNode)ov.parentNode.removeChild(ov);
       var dot=document.createElement("span");dot.className="tile-done-dot";tile.appendChild(dot);
       if(dup)tile.style.opacity="0.7";
     },
-    fail:function(err){ov.className="tile-err";ov.textContent=err;}
+    fail:function(err){ov.className="tile-err";ov.textContent=err;},
+    dispose:function(){
+      if(this.el.parentNode)this.el.parentNode.removeChild(this.el);
+      if(this.objUrl){try{URL.revokeObjectURL(this.objUrl);}catch(e){}this.objUrl="";}
+    }
   };
 }
 
@@ -841,17 +1049,56 @@ function makeThumbBlob(objUrl){
         var tw=Math.max(1,Math.round(w*scale)),th=Math.max(1,Math.round(h*scale));
         var c=document.createElement("canvas");c.width=tw;c.height=th;
         c.getContext("2d").drawImage(img,0,0,tw,th);
-        c.toBlob(function(b){resolve(b);},"image/jpeg",0.72);
+        c.toBlob(function(b){resolve(b);},"image/jpeg",0.74);
       }catch(e){resolve(null);}
     };
     img.onerror=function(){resolve(null);};
     img.src=objUrl;
   });
 }
-function pushThumbInBg(mediaId,objUrl,isVid){
-  if(isVid||!mediaId||!objUrl)return;
-  makeThumbBlob(objUrl).then(function(blob){
-    if(!blob||blob.size>260000)return;
+
+function makeVideoThumbBlob(objUrl){
+  return new Promise(function(resolve){
+    if(!objUrl){resolve(null);return;}
+    var v=document.createElement("video"),done=false;
+    function finish(b){if(done)return;done=true;v.removeAttribute("src");resolve(b);}
+    var t=setTimeout(function(){finish(null);},3500);
+    v.muted=true;v.playsInline=true;v.preload="auto";
+    v.onloadeddata=function(){
+      try{v.currentTime=Math.min(0.2,(v.duration||0)/2);}catch(e){}
+    };
+    v.onseeked=function(){
+      clearTimeout(t);
+      try{
+        var max=320,w=v.videoWidth,h=v.videoHeight;
+        if(!w||!h){finish(null);return;}
+        var scale=Math.min(1,max/Math.max(w,h));
+        var tw=Math.max(1,Math.round(w*scale)),th=Math.max(1,Math.round(h*scale));
+        var c=document.createElement("canvas");c.width=tw;c.height=th;
+        c.getContext("2d").drawImage(v,0,0,tw,th);
+        c.toBlob(function(b){finish(b);},"image/jpeg",0.72);
+      }catch(e){finish(null);}
+    };
+    v.onerror=function(){clearTimeout(t);finish(null);};
+    v.src=objUrl;
+  });
+}
+
+function cacheAndPushThumb(mediaId,fileBlob,isVid,skipPush){
+  if(!mediaId||!fileBlob)return;
+  var tmpUrl="";
+  try{tmpUrl=URL.createObjectURL(fileBlob);}catch(e){return;}
+  var gen=isVid?makeVideoThumbBlob(tmpUrl):makeThumbBlob(tmpUrl);
+  gen.then(function(blob){
+    try{URL.revokeObjectURL(tmpUrl);}catch(e){}
+    if(!blob)return;
+    // Cache ONLY the tiny 320px JPEG thumb in browser RAM (never the multi-MB original!)
+    if(window.URL&&URL.createObjectURL){
+      revokeThumb(mediaId);
+      localThumbCache[mediaId]=URL.createObjectURL(blob);
+      lastGallerySig="";if(screen==="gallery")renderGallery();
+    }
+    if(skipPush||blob.size>260000)return;
     fetch("/api/media/"+encodeURIComponent(mediaId)+"/thumb",{
       method:"POST",
       headers:authHeaders({"Content-Type":"image/jpeg"}),
@@ -859,6 +1106,7 @@ function pushThumbInBg(mediaId,objUrl,isVid){
     }).catch(function(){});
   });
 }
+
 function uploadOneFast(file,card){
   return new Promise(function(resolve){
     var xhr=new XMLHttpRequest();
@@ -872,11 +1120,7 @@ function uploadOneFast(file,card){
       var data={};try{data=JSON.parse(xhr.responseText||"{}");}catch(e){}
       if(xhr.status>=200&&xhr.status<300){
         card.done(!!data.duplicate);
-        var isVid=(file.type||"").indexOf("video/")===0;
-        if(data.id&&card.objUrl&&!isVid){
-          localThumbCache[data.id]=card.objUrl;
-          if(!data.duplicate)pushThumbInBg(data.id,card.objUrl,false);
-        }
+        if(data.id)cacheAndPushThumb(data.id,file,card.isVid,!!data.duplicate);
         resolve({ok:true,dup:!!data.duplicate,id:data.id||""});
       }else{var er=data.error||("HTTP "+xhr.status);card.fail(er);resolve({ok:false,err:er});}
     };
@@ -889,8 +1133,9 @@ async function uploadFiles(fileList){
   var files=Array.prototype.slice.call(fileList||[]);
   if(!files.length)return;
   if(screen!=="gallery")setScreen("gallery");
+  activeUploadCount++;
   var pg=$("pendingGrid");
-  var cards=files.map(function(f){var c=createPreviewCard(f);localUploads.push(c);pg.appendChild(c.el);return {file:f,card:c};});
+  var cards=files.map(function(f){var c=createPreviewCard(f);pg.appendChild(c.el);return {file:f,card:c};});
   var strip=$("uploadStrip");show(strip,true);
   var doneCount=0,ok=0,dup=0,bad=0,nextIdx=0,CONCURRENCY=4;
   $("uploadLabel").textContent="Sending 0/"+files.length+"…";
@@ -907,16 +1152,15 @@ async function uploadFiles(fileList){
   }
   var workers=[];for(var w=0;w<Math.min(CONCURRENCY,cards.length);w++)workers.push(worker());
   await Promise.all(workers);
-  show(strip,false);$("picker").value="";
+  activeUploadCount=Math.max(0,activeUploadCount-1);
+  if(activeUploadCount===0){show(strip,false);$("picker").value="";}
+  hostEtag="";phoneEtag="";
   if(isPC)await pollHost();else await pollPhone();
   setTimeout(function(){
-    cards.forEach(function(c){
-      if(c.card.el.parentNode)c.card.el.parentNode.removeChild(c.card.el);
-      // Keep objUrl alive if cached in localThumbCache (avoids re-downloading!)
-    });
-    localUploads=[];lastGallerySig="";renderGallery();
+    cards.forEach(function(c){c.card.dispose();});
+    lastGallerySig="";if(screen==="gallery")renderGallery();
   },bad?2500:300);
-  toast(ok+" sent"+(dup?", "+dup+" already saved":"")+(bad?", "+bad+" failed":""));
+  toast(ok+" sent"+(dup?", "+dup+" already saved":"")+(bad?", "+bad+" failed":""),bad?"err":"ok");
 }
 
 // Bindings
@@ -937,24 +1181,47 @@ async function applyFolderChange(url,bodyObj){
     if(d.cancelled)return;
     storageDir=d.storage_dir||storageDir;
     show($("folderModal"),false);
-    localThumbCache={};lastGallerySig="";
-    toast("Saving photos to "+storageDir);
+    clearThumbCache();hostEtag="";lastGallerySig="";
+    toast("Saving photos to "+storageDir,"ok");
     await pollHost();
     renderGallery();
   }catch(e){$("folderErr").textContent="Could not change folder.";}
 }
+function openActiveFolder(){
+  hostAction("/api/host/folder/open","Opened folder");
+}
 $("railFolderBtn").onclick=openFolderModal;
+$("railOpenFolderBtn").onclick=openActiveFolder;
+$("folderOpenBtn").onclick=openActiveFolder;
 $("folderCloseBtn").onclick=function(){show($("folderModal"),false);};
 $("folderModal").onclick=function(e){if(e.target===$("folderModal"))show($("folderModal"),false);};
 $("folderBrowseBtn").onclick=function(){applyFolderChange("/api/host/folder/pick",null);};
 $("folderSaveBtn").onclick=function(){var p=($("folderInput").value||"").trim();if(!p){$("folderErr").textContent="Enter a valid folder path.";return;}applyFolderChange("/api/host/folder",{path:p});};
+$("folderInput").onkeydown=function(e){if(e.key==="Enter")$("folderSaveBtn").click();};
+$("devName").onkeydown=function(e){if(e.key==="Enter")startPhonePair();};
 $("openGalleryBtn").onclick=function(){filterDevice="";setScreen("gallery");};
 $("navGallery").onclick=function(){filterDevice="";setScreen("gallery");};
 $("navPhones").onclick=function(){filterDevice="";setScreen("login");};
 $("topPhonesBtn").onclick=function(){filterDevice="";setScreen("login");};
+$("topDisconnectBtn").onclick=function(){
+  pairPollSeq++;
+  safeDel(localStorage,KEY_PHONE);phoneKey="";phoneEtag="";items=[];clearThumbCache();
+  show($("phoneForm"),true);show($("phonePinBox"),false);$("phoneErr").textContent="";
+  setScreen("login");toast("Disconnected from PC","ok");
+};
 $("topSelectBtn").onclick=toggleSelectMode;
+$("topSelectAllBtn").onclick=toggleSelectAll;
 $("topDelSelBtn").onclick=function(){hideIds(Object.keys(selectedIds));};
 $("topTrashSelBtn").onclick=function(){deleteIds(Object.keys(selectedIds));};
+$("searchInput").oninput=function(e){searchQuery=e.target.value||"";lastGallerySig="";renderGallery();};
+document.querySelectorAll(".kind-btn").forEach(function(b){
+  b.onclick=function(){
+    kindFilter=b.dataset.kind;
+    document.querySelectorAll(".kind-btn").forEach(function(x){x.classList.toggle("active",x.dataset.kind===kindFilter);});
+    lastGallerySig="";renderGallery();
+  };
+});
+$("deviceChipClear").onclick=function(){filterDevice="";$("topTitle").textContent="Gallery";lastGallerySig="";renderGallery();};
 $("installTipClose").onclick=function(){safeSet(localStorage,"fastshare_hide_install_tip","1");show($("installTip"),false);};
 $("ctxOpen").onclick=function(){if(!ctxItem)return;var id=ctxItem.id;hideCtx();var i=visibleItems.findIndex(function(x){return x.id===id;});if(i>=0)openLightbox(i);};
 $("ctxRemove").onclick=function(){if(!ctxItem)return;var id=ctxItem.id;hideCtx();hideIds([id]);};
@@ -964,7 +1231,7 @@ $("topSendBtn").onclick=function(){$("picker").click();};
 $("railSendBtn").onclick=function(){$("picker").click();};
 $("fabSendBtn").onclick=function(){$("picker").click();};
 $("picker").onchange=function(e){uploadFiles(e.target.files);};
-$("copyUrlBtn").onclick=function(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(pairingUrl).then(function(){toast("Link copied");}).catch(function(){toast(pairingUrl);});else toast(pairingUrl);};
+$("copyUrlBtn").onclick=function(){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(pairingUrl).then(function(){toast("Link copied","ok");}).catch(function(){toast(pairingUrl);});else toast(pairingUrl);};
 $("rotateBtn").onclick=function(){hostAction("/api/host/rotate","QR refreshed");};
 $("pairBtn").onclick=startPhonePair;
 $("lbRemove").onclick=removeCurrent;
@@ -973,8 +1240,30 @@ $("lbClose").onclick=closeLightbox;
 $("lbPrev").onclick=function(e){e.stopPropagation();stepLightbox(-1);};
 $("lbNext").onclick=function(e){e.stopPropagation();stepLightbox(1);};
 $("lightbox").onclick=function(e){if(e.target===$("lightbox")||e.target===$("lbMedia"))closeLightbox();};
+
+// Touch swipe navigation inside fullscreen lightbox (mobile)
+var swipeStartX=0,swipeStartY=0;
+$("lbBody").addEventListener("touchstart",function(e){
+  if(!e.touches||e.touches.length!==1)return;
+  swipeStartX=e.touches[0].clientX;swipeStartY=e.touches[0].clientY;
+},{passive:true});
+$("lbBody").addEventListener("touchend",function(e){
+  if(lbIdx<0||!e.changedTouches||e.changedTouches.length!==1)return;
+  var dx=e.changedTouches[0].clientX-swipeStartX;
+  var dy=e.changedTouches[0].clientY-swipeStartY;
+  if(Math.abs(dx)>52&&Math.abs(dx)>Math.abs(dy)*1.4){
+    stepLightbox(dx<0?1:-1);
+  }
+},{passive:true});
+
 document.addEventListener("keydown",function(e){
-  if(e.key==="Escape"){hideCtx();if(lbIdx>=0)closeLightbox();else if(selectMode)toggleSelectMode();return;}
+  if(e.key==="Escape"){
+    hideCtx();
+    if(!$("folderModal").classList.contains("hide")){show($("folderModal"),false);return;}
+    if(lbIdx>=0)closeLightbox();
+    else if(selectMode)toggleSelectMode();
+    return;
+  }
   if(lbIdx<0)return;
   if(e.key==="ArrowLeft")stepLightbox(-1);
   else if(e.key==="ArrowRight")stepLightbox(1);
@@ -991,9 +1280,9 @@ document.addEventListener("drop",function(e){e.preventDefault();dragDepth=0;show
 
 // Boot
 if(isPC){
-  setScreen("login");pollHost();setInterval(pollHost,1000);
+  setScreen("login");pollHost();
 }else if(phoneKey){
-  setScreen("gallery");pollPhone();setInterval(pollPhone,1500);
+  setScreen("gallery");pollPhone();
 }else{
   setScreen("login");
   fetch("/api/health").then(function(r){setDots(r.ok?"ok":"bad");}).catch(function(){setDots("bad");$("phoneErr").textContent="Cannot reach PC on Home Wi-Fi.";});

@@ -65,8 +65,9 @@ fn draw_item_row(mut v: ui.View<Msg>, key: str, it: FastShare.model.MediaItem, r
         v.col("${key}_info", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
             v.text("${key}_name", it.filename, name_st)
             let sz = FastShare.media.format_bytes(it.size_bytes)
+            let kind_lbl = if it.kind_label == "video" { "Video" } else { "Photo" }
             let mode_lbl = if it.transfer_mode == "move" { "Move" } else { "Copy" }
-            v.text("${key}_meta", "${it.device_name} • ${it.kind_label} • ${sz} • ${it.date_day} • ${mode_lbl}", meta_st)
+            v.text("${key}_meta", "${it.device_name} • ${kind_lbl} • ${sz} • ${it.date_day} • ${mode_lbl}", meta_st)
         }
     }
 }
@@ -106,13 +107,15 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
         // Pending Approval Banner(s)
         for i in 0..s.pending.len() {
             let p = s.pending[i]
-            v.row("pend_${i}", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card_st }) { mut v =>
-                v.col("pend_txt_${i}", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                    v.text("pt_${i}", "Approval needed: ${p.device_name} wants to connect", h2_st)
-                    v.text("pp_${i}", "Confirm PIN on your phone matches: ${p.pin}", mono_st)
+            if !p.approved && !p.rejected {
+                v.row("pend_${i}", ui.Box { w: .Fill, align: .Center, gap: 10.0, style: card_st }) { mut v =>
+                    v.col("pend_txt_${i}", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                        v.text("pt_${i}", "Approval needed: ${p.device_name} wants to connect", h2_st)
+                        v.text("pp_${i}", "Confirm PIN on your phone matches: ${p.pin}", mono_st)
+                    }
+                    v.button_styled("pa_${i}", "Approve", btn_ok_st, .ApprovePair(i))
+                    v.button_styled("pr_${i}", "Deny", btn_bad_st, .RejectPair(i))
                 }
-                v.button_styled("pa_${i}", "Approve", btn_ok_st, .ApprovePair(i))
-                v.button_styled("pr_${i}", "Deny", btn_bad_st, .RejectPair(i))
             }
         }
 
@@ -193,28 +196,35 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
     }
 }
 
-pub fn on(mut s: UiState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+pub fn on(mut s: UiState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } {
     match move msg {
         .Refresh => sync_from_store(mut s),
-        .SelectTabOrder => { s.active_tab = .TransferOrder; sync_from_store(mut s) },
-        .SelectTabDate => { s.active_tab = .ByDate; sync_from_store(mut s) },
-        .SelectTabDevice => { s.active_tab = .ByDeviceType; sync_from_store(mut s) },
+        .SelectTabOrder => s.active_tab = .TransferOrder,
+        .SelectTabDate => s.active_tab = .ByDate,
+        .SelectTabDevice => s.active_tab = .ByDeviceType,
         .ToggleDevices => { s.show_devices = !s.show_devices; sync_from_store(mut s) },
         .ToggleConnect => s.show_connect = !s.show_connect,
         .OpenFolder => {
             let _ = FastShare.store.ensure_dirs(s.cfg.storage_dir) catch { std.sys.IoError { .. } => () }
-            FastShare.config.open_folder(s.cfg.storage_dir)
+            let _ = FastShare.config.open_folder(s.cfg.storage_dir)
         },
         .RotateToken => {
-            s.qr_token = FastShare.auth.random_hex(12u64)
-            s.status_line = "Generated new pairing code."
+            let tok = FastShare.auth.random_hex(12u64)
+            if tok.is_empty() {
+                s.status_line = "System RNG unavailable — could not rotate code."
+            } else {
+                s.qr_token = tok
+                s.status_line = "Generated new pairing code."
+            }
         },
         .ApprovePair(idx) => {
             if idx < s.pending.len() {
                 let dev_id = FastShare.auth.random_hex(6u64)
                 let sess_tok = FastShare.auth.random_hex(24u64)
                 let now_ms = std.sys.Clock.now() / 1000000u64
-                if FastShare.auth.approve_request(mut s.pending[idx], dev_id, sess_tok, now_ms) is .Some(dev) {
+                if dev_id.is_empty() || sess_tok.is_empty() {
+                    s.status_line = "System RNG unavailable — could not approve device."
+                } else if FastShare.auth.approve_request(mut s.pending[idx], dev_id, sess_tok, now_ms) is .Some(dev) {
                     s.status_line = "Approved ${dev.name}!"
                     s.index.devices.push(move dev)
                     let _ = FastShare.store.save_index(s.cfg.storage_dir, s.index) catch { std.sys.IoError { .. } => () }
@@ -230,8 +240,9 @@ pub fn on(mut s: UiState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) needs { std.sy
         .RevokeDevice(idx) => {
             if idx < s.index.devices.len() {
                 let dev_id = s.index.devices[idx].id.clone()
+                let dev_name = s.index.devices[idx].name.clone()
                 if FastShare.auth.revoke_device(mut s.index.devices, dev_id) {
-                    s.status_line = "Disconnected device."
+                    s.status_line = "Disconnected ${dev_name}."
                     let _ = FastShare.store.save_index(s.cfg.storage_dir, s.index) catch { std.sys.IoError { .. } => () }
                 }
             }

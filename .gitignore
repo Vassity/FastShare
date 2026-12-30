@@ -4,5 +4,17 @@ dist/
 package.lock.bak
 *.part
 *.log
+*.bak
+*.orig
+*.swp
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db

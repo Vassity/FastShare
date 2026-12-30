@@ -22,8 +22,14 @@ pub fn run_headless(cfg: FastShare.config.AppConfig, qr_token: str, host_key: st
             )?
             true
         } catch {
-            std.sys.IoError { .. } => false,
-            _ => false,
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("fastshare: server I/O error (is port ${cfg.port} already in use?)")
+                false
+            },
+            _ => {
+                std.sys.Stdio.eprintln("fastshare: server failed to start (route or runtime error)")
+                false
+            },
         }
     }
     if served { 0u8 } else { 1u8 }
@@ -35,14 +41,17 @@ pub fn main() -> u8 {
         let cfg = FastShare.config.load_config(args)
         let _ = FastShare.store.ensure_dirs(cfg.storage_dir) catch { std.sys.IoError { .. } => () }
         let idx = FastShare.store.load_index(cfg.storage_dir)
-        let iso = std.time.format_rfc3339(std.sys.Clock.wall())
-        let today = if iso.len() >= 10u64 { iso[0..10].clone() } else { "2026-01-01" }
-        let added = FastShare.store.scan_existing_media(cfg.storage_dir, mut idx, today)
+        let today = FastShare.config.today_ymd()
+        let added = FastShare.store.scan_existing_media_with_limit(cfg.storage_dir, mut idx, today, cfg.max_upload_bytes)
         if added > 0u64 {
             let _ = FastShare.store.save_index(cfg.storage_dir, idx) catch { std.sys.IoError { .. } => () }
         }
         let qr_token = FastShare.auth.random_hex(12u64)
         let host_key = FastShare.auth.random_hex(24u64)
+        if qr_token.is_empty() || host_key.is_empty() {
+            std.sys.Stdio.eprintln("fastshare: system RNG unavailable")
+            return 1u8
+        }
 
         if args.contains("--headless") {
             return run_headless(cfg, qr_token, host_key, move idx)

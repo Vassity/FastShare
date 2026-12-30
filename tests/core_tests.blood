@@ -176,9 +176,86 @@ test "scan_existing_media indexes valid images and skips non-media/duplicates" {
 
 test "is_safe_folder_path accepts normal paths and blocks traversal/injection" {
     assert FastShare.config.is_safe_folder_path("/home/alice/Pictures/FastShare")
+    assert FastShare.config.is_safe_folder_path("/home/alice/Bob's Photos")
     assert FastShare.config.is_safe_folder_path("C:\\Users\\Alice\\Pictures\\FastShare")
     assert !FastShare.config.is_safe_folder_path("")
+    assert !FastShare.config.is_safe_folder_path("..")
+    assert !FastShare.config.is_safe_folder_path("../etc")
     assert !FastShare.config.is_safe_folder_path("/tmp/../etc")
+    assert !FastShare.config.is_safe_folder_path("C:\\bad\\..\\win")
     assert !FastShare.config.is_safe_folder_path("/tmp/bad$(whoami)")
     assert !FastShare.config.is_safe_folder_path("/tmp/bad\"quote")
+    assert !FastShare.config.is_safe_folder_path("/tmp/bad`tick`")
+}
+
+test "percent_decode handles UTF-8, separators, null bytes, and malformed escapes" {
+    assert FastShare.media.percent_decode("hello%20world.jpg") == "hello world.jpg"
+    assert FastShare.media.percent_decode("caf%C3%A9%20%5B1%5D%23.jpg") == "café [1]#.jpg"
+    assert FastShare.media.percent_decode("dir%2Fpic%5C1.png") == "dir_pic_1.png"
+    assert FastShare.media.percent_decode("bad%ZZname%00.jpg") == "bad%ZZname.jpg"
+}
+
+test "sanitize_header_filename and is_safe_single_filename block header and path breaks" {
+    assert FastShare.media.sanitize_header_filename("IMG_1\"; evil\r\n.jpg") == "IMG_1 evil.jpg"
+    assert FastShare.media.sanitize_header_filename("/a/b/c.jpg") == "abc.jpg"
+    assert FastShare.media.sanitize_header_filename("\";\r\n") == "photo"
+    assert FastShare.media.is_safe_single_filename("IMG_001.jpg")
+    assert !FastShare.media.is_safe_single_filename("")
+    assert !FastShare.media.is_safe_single_filename(".")
+    assert !FastShare.media.is_safe_single_filename("..")
+    assert !FastShare.media.is_safe_single_filename("a/b.jpg")
+    assert !FastShare.media.is_safe_single_filename("a\\b.jpg")
+}
+
+test "unique_filename_set avoids collisions with reserved in-flight names" {
+    let used = Set.new<str>()
+    used.insert("image.jpg")
+    used.insert("image (2).jpg")
+    assert FastShare.media.unique_filename_set("image.jpg", used) == "image (3).jpg"
+    assert FastShare.media.unique_filename_set("other.jpg", used) == "other.jpg"
+}
+
+test "consume_issued_token delivers token once and approve_request fails closed on empty values" {
+    let req_opt = FastShare.auth.create_pair_request("good", "good", "iPad", "r9", "654321", 1000)
+    let .Some(req) = req_opt else { assert false; return }
+    assert FastShare.auth.approve_request(mut req, "", "tok", 1500).is_none()
+    assert FastShare.auth.approve_request(mut req, "d9", "", 1500).is_none()
+    assert FastShare.auth.approve_request(mut req, "d9", "tok-once", 1500).is_some()
+    assert FastShare.auth.consume_issued_token(mut req) == "tok-once"
+    assert FastShare.auth.consume_issued_token(mut req) == ""
+    let queue: Vec<FastShare.model.PairRequest> = [req]
+    FastShare.auth.prune_pending(mut queue, 1600)
+    assert queue.is_empty()
+}
+
+test "view_by_date sorts newest dates first even when added out of order" {
+    let idx = FastShare.model.empty_index()
+    idx.items.push(FastShare.model.MediaItem {
+        id: "new", order_seq: 1, filename: "new.jpg", mime_type: "image/jpeg", ext: "jpg",
+        kind_label: "image", size_bytes: 10, sha256: "hn", device_id: "d1",
+        device_name: "iPhone", date_day: "2026-12-30", created_at_ms: 100, transfer_mode: "copy",
+    })
+    idx.items.push(FastShare.model.MediaItem {
+        id: "old", order_seq: 2, filename: "old.jpg", mime_type: "image/jpeg", ext: "jpg",
+        kind_label: "image", size_bytes: 10, sha256: "ho", device_id: "d1",
+        device_name: "iPhone", date_day: "2026-01-05", created_at_ms: 200, transfer_mode: "copy",
+    })
+    let groups = FastShare.store.view_by_date(idx)
+    assert groups.len() == 2
+    assert groups[0].label == "2026-12-30"
+    assert groups[1].label == "2026-01-05"
+}
+
+test "scan_existing_media_with_limit skips files exceeding size cap" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("fastshare_cap_")?
+        let base = dir.path().clone()
+        defer { dir.close() ?? () }
+        let big_jpg: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]
+        std.sys.Fs.write(std.path.join(base, "too_big.jpg"), big_jpg)?
+        let idx = FastShare.model.empty_index()
+        let added = FastShare.store.scan_existing_media_with_limit(base, mut idx, "2026-12-30", 6u64)
+        assert added == 0u64
+        assert idx.items.is_empty()
+    }
 }

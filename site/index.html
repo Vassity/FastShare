@@ -7,6 +7,13 @@
 <meta name="site-kind" content="software" />
 <meta name="theme-color" content="#0f0f10" />
 <meta name="description" content="Move photos from your phone to your PC over Home Wi-Fi. No WhatsApp, no cloud, no compression. Built in Blood." />
+<meta property="og:title" content="FastShare — Home Wi-Fi Photo Sync" />
+<meta property="og:description" content="Move full-quality photos from your phone to your PC over Home Wi-Fi. No WhatsApp, no cloud, no compression. Built in Blood." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://fastshare-vassity.vercel.app" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="FastShare — Home Wi-Fi Photo Sync" />
+<meta name="twitter:description" content="Zero-cloud photo sync between phone and PC over Home Wi-Fi. Built in Blood." />
 <title>FastShare — Home Wi-Fi Photo Sync</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg" />
 <style>
@@ -27,6 +34,8 @@
   --max:1160px;
 }
 *{box-sizing:border-box}
+button:focus-visible,a:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 html{scroll-behavior:smooth;background:var(--bg)}
 body{
   margin:0;
@@ -206,6 +215,7 @@ h1{
 .mock-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
 .mock-top small{color:var(--dim);font-weight:400;margin-left:6px;font-size:12px}
 .mock-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mock-group-hdr{grid-column:1/-1;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding-top:4px}
 @media(max-width:600px){.mock-grid{grid-template-columns:repeat(2,1fr)}}
 .m-tile{
   aspect-ratio:1/1;
@@ -350,7 +360,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
       <a href="#download">Download</a>
     </nav>
     <div class="nav-cta">
-      <a class="btn sm" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener">GitHub</a>
+      <a class="btn sm" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a class="btn sm primary" href="#download">Download</a>
     </div>
   </div>
@@ -368,7 +378,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
     </p>
     <div class="hero-actions">
       <a id="primaryDl" class="btn lg primary" href="https://github.com/Vassity/FastShare/releases/latest">Download FastShare</a>
-      <a class="btn lg" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener">View on GitHub</a>
+      <a class="btn lg" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener noreferrer">View on GitHub</a>
     </div>
     <div class="hero-meta">Works with iPhone, iPad, and Android · Zero extra phone permissions · Original quality up to 256 MB</div>
 
@@ -488,7 +498,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
       <span class="dot amber" style="margin-top:6px"></span>
       <div>
         <strong>Home Wi-Fi Only (v0.1 Security Notice)</strong>
-        <p>FastShare v0.1 is built in <a href="https://github.com/anomalyco/blood" target="_blank" rel="noopener" style="text-decoration:underline">Blood</a>, a pre-alpha systems language whose networking/TLS stack is not yet security-audited. Use FastShare strictly on your private Home Wi-Fi and never forward port <code>3847</code> on your router. Remote 5G sync over an audited encrypted tunnel (Tailscale / WireGuard) is planned for v2.</p>
+        <p>FastShare v0.1 is built in <a href="https://github.com/anomalyco/blood" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">Blood</a>, a pre-alpha systems language whose networking/TLS stack is not yet security-audited. Use FastShare strictly on your private Home Wi-Fi and never forward port <code>3847</code> on your router. Remote 5G sync over an audited encrypted tunnel (Tailscale / WireGuard) is planned for v2.</p>
       </div>
     </div>
     <div class="steps" style="margin-top:16px">
@@ -554,7 +564,7 @@ make build-headless
       <span>FastShare · MIT License</span>
     </div>
     <div class="foot-links">
-      <a href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="https://github.com/Vassity/FastShare/releases" target="_blank" rel="noopener">Releases</a>
       <a href="https://github.com/Vassity/FastShare/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
       <a href="https://github.com/Vassity/FastShare/blob/main/docs/IOS_SHORTCUT.md" target="_blank" rel="noopener">iOS Shortcut</a>
@@ -568,24 +578,62 @@ make build-headless
   var ua=navigator.userAgent||"";
   var el=document.getElementById("primaryDl");
   if(!el)return;
-  if(/Win/i.test(ua))el.textContent="Download for Windows (Beta)";
+  if(/Win/i.test(ua))el.textContent="Download for Windows (Experimental)";
   else if(/Mac/i.test(ua))el.textContent="Download for macOS";
   else if(/Linux/i.test(ua))el.textContent="Download for Linux";
 })();
 
-// Interactive tab toggle inside the Orca window preview
-document.querySelectorAll(".win-tab").forEach(function(btn){
-  btn.onclick=function(){
-    document.querySelectorAll(".win-tab").forEach(function(b){b.classList.remove("active");});
-    btn.classList.add("active");
-    var v=btn.dataset.view;
+// Interactive tab toggle inside the Orca window preview (actually regroups tiles)
+(function(){
+  var sample=[
+    {cls:"m-a",name:"IMG_4021.HEIC",day:"Today",group:"My iPhone · Photos"},
+    {cls:"m-b",name:"IMG_4020.JPG",day:"Today",group:"My iPhone · Photos"},
+    {cls:"m-c",name:"CLIP_091.MOV",day:"Today",group:"My iPhone · Videos"},
+    {cls:"m-d",name:"IMG_4019.HEIC",day:"Yesterday",group:"My iPhone · Photos"},
+    {cls:"m-e",name:"IMG_4018.PNG",day:"Yesterday",group:"Pixel 9 · Photos"},
+    {cls:"m-f",name:"IMG_4017.HEIC",day:"Yesterday",group:"My iPhone · Photos"},
+    {cls:"m-g",name:"IMG_4016.JPG",day:"Yesterday",group:"Pixel 9 · Photos"},
+    {cls:"m-h",name:"IMG_4015.JPG",day:"Yesterday",group:"Pixel 9 · Photos"}
+  ];
+  function renderMock(view){
+    var grid=document.getElementById("mockGrid");
     var h=document.getElementById("mockHeading");
     var m=document.getElementById("mockMeta");
-    if(v==="order"){h.textContent="Gallery";m.textContent="8 items · Transfer Order";}
-    else if(v==="date"){h.textContent="Today";m.textContent="8 items · By Date";}
-    else{h.textContent="My iPhone";m.textContent="7 Photos · 1 Video";}
-  };
-});
+    if(!grid)return;
+    grid.innerHTML="";
+    if(view==="order"){
+      h.textContent="Gallery";m.textContent="8 items · Transfer Order";
+      sample.forEach(function(t){
+        var el=document.createElement("div");el.className="m-tile "+t.cls;
+        var sp=document.createElement("span");sp.textContent=t.name;el.appendChild(sp);grid.appendChild(el);
+      });
+      return;
+    }
+    var groups=new Map();
+    sample.forEach(function(t){
+      var key=view==="date"?t.day:t.group;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(t);
+    });
+    h.textContent=view==="date"?"By Date":"By Device";
+    m.textContent="8 items · "+groups.size+" groups";
+    groups.forEach(function(arr,label){
+      var hdr=document.createElement("div");hdr.className="mock-group-hdr";
+      hdr.textContent=label+" ("+arr.length+")";grid.appendChild(hdr);
+      arr.forEach(function(t){
+        var el=document.createElement("div");el.className="m-tile "+t.cls;
+        var sp=document.createElement("span");sp.textContent=t.name;el.appendChild(sp);grid.appendChild(el);
+      });
+    });
+  }
+  document.querySelectorAll(".win-tab").forEach(function(btn){
+    btn.onclick=function(){
+      document.querySelectorAll(".win-tab").forEach(function(b){b.classList.remove("active");});
+      btn.classList.add("active");
+      renderMock(btn.dataset.view);
+    };
+  });
+})();
 </script>
 </body>
 </html>

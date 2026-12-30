@@ -33,11 +33,12 @@ pub fn sha256_str(s: str) -> str {
 }
 
 fn match_ascii(data: [u8], offset: u64, needle: str) -> bool {
-    if offset + needle.len() > data.len {
+    let nb: [u8] = needle
+    if offset + nb.len > data.len {
         return false
     }
-    for i in 0..needle.len() {
-        if data[offset + i] != needle.byte(i) {
+    for i in 0..nb.len {
+        if data[offset + i] != nb[i] {
             return false
         }
     }
@@ -162,15 +163,82 @@ pub fn sanitize_filename(raw: str, verified_ext: str) -> str {
     "${stem}.${verified_ext}"
 }
 
-/// Resolves filename collisions cleanly: `IMG_001.HEIC` -> `IMG_001 (2).HEIC`.
-pub fn unique_filename(desired: str, existing: Vec<str>) -> str {
+/// Returns true if `name` is a single safe filename component (no separators, `..`, or control chars).
+pub fn is_safe_single_filename(name: str) -> bool {
+    if name.is_empty() || name == "." || name == ".." {
+        return false
+    }
+    let raw: [u8] = name
+    for i in 0..raw.len {
+        let b = raw[i]
+        if b < 32 || b == 127 || b == 47 || b == 92 {
+            return false
+        }
+    }
+    true
+}
+
+/// Strips quotes, semicolons, path separators, and control characters for safe `Content-Disposition` values.
+pub fn sanitize_header_filename(raw: str) -> str {
+    let bytes: [u8] = raw
+    let out = std.bytes.Bytes.with_capacity(bytes.len)
+    for i in 0..bytes.len {
+        let b = bytes[i]
+        if b < 32 || b == 127 || b == 34 || b == 59 || b == 47 || b == 92 {
+            // Omit header-breaking or separator bytes
+        } else {
+            out.push_byte(b)
+        }
+    }
+    let res = (out.to_str() catch { std.Malformed { .. } => "photo" }).trim()
+    if res.is_empty() { "photo" } else { res }
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    if b >= 48 && b <= 57 { return .Some(b - 48) }
+    if b >= 65 && b <= 70 { return .Some(b - 55) }
+    if b >= 97 && b <= 102 { return .Some(b - 87) }
+    .None
+}
+
+/// Full RFC 3986 percent-decoder for uploaded filenames.
+/// Maps decoded `/` and `\` to `_` and strips null bytes; preserves malformed `%` sequences verbatim.
+pub fn percent_decode(raw: str) -> str {
+    let src: [u8] = raw
+    let out = std.bytes.Bytes.with_capacity(src.len)
+    let i: u64 = 0u64
+    while i < src.len {
+        let b = src[i]
+        if b == 37 && i + 2u64 < src.len {
+            if hex_val(src[i + 1u64]) is .Some(hi) && hex_val(src[i + 2u64]) is .Some(lo) {
+                let decoded = (hi << 4u8) | lo
+                if decoded == 0 {
+                    // Drop NUL byte
+                } else if decoded == 47 || decoded == 92 {
+                    out.push_byte(95) // '_'
+                } else {
+                    out.push_byte(decoded)
+                }
+                i += 3u64
+                continue
+            }
+        }
+        out.push_byte(b)
+        i += 1u64
+    }
+    out.to_str() catch { std.Malformed { .. } => raw.clone() }
+}
+
+/// Resolves filename collisions cleanly in O(1) per probe using a `Set<str>`.
+pub fn unique_filename_set(desired: str, existing: Set<str>) -> str {
     if !existing.contains(desired) {
         return desired.clone()
     }
     let last_dot: u64 = 0u64
     let found_dot = false
-    for i in 0..desired.len() {
-        if desired.byte(i) == 46 {
+    let raw: [u8] = desired
+    for i in 0..raw.len {
+        if raw[i] == 46 {
             last_dot = i
             found_dot = true
         }
@@ -189,6 +257,15 @@ pub fn unique_filename(desired: str, existing: Vec<str>) -> str {
             return "${stem}-${n}${ext}"
         }
     }
+}
+
+/// Resolves filename collisions cleanly: `IMG_001.HEIC` -> `IMG_001 (2).HEIC`.
+pub fn unique_filename(desired: str, existing: Vec<str>) -> str {
+    let seen = Set.new<str>()
+    for i in 0..existing.len() {
+        seen.insert(existing[i].clone())
+    }
+    unique_filename_set(desired, seen)
 }
 
 /// Formats a byte count into human-readable units (B, KB, MB, GB).

@@ -29,8 +29,10 @@
 - **Fast Transfers & Instant Previews** —
   - Instant local thumbnail previews appear the millisecond you pick photos.
   - **4× parallel uploads** over Home Wi-Fi (Blood server handles 5 × 4 MB in under 100 ms locally).
-  - Lightweight **`320px` cached JPEG thumbnails** (`immutable`) keep the gallery blazing fast while storing and downloading **100% untouched original files** (up to **256 MB** per upload).
-  - Keyboard shortcuts (`←` / `→` / `Esc` / `Delete`) and neighbor preloading in the fullscreen viewer.
+  - Lightweight **`320px` cached JPEG thumbnails** (for both photos and uploaded videos!) keep the gallery blazing fast while storing and downloading **100% untouched original files** (up to **256 MB** per upload).
+  - HTTP **`Range` (`206 Partial Content`)**, **`HEAD`**, and **`ETag` / `304 Not Modified`** support for smooth iOS Safari video seeking and near-zero idle polling overhead.
+  - Gallery **search**, **Photos/Videos filter**, **Select All**, active device filter chip, **Open Folder** button, phone **Disconnect** button, and touch-swipe fullscreen viewer (`←` / `→` / `Esc` / `Delete`).
+  - **PWA manifest & app icon** (`/manifest.webmanifest`, `/icon.svg`) so **Add to Home Screen** looks and feels like a real app.
 - **3 Non-Destructive Display Tabs** *(never alters folders inside your phone)*:
   1. **Transfer Order** — exact sequence photos arrived.
   2. **By Date** — grouped chronologically (`YYYY-MM-DD`).
@@ -109,8 +111,10 @@ Want photos you take to flow to your PC automatically? Follow our step-by-step *
 ```bash
 make check           # Typecheck & ownership verification
 make test            # Run all unit tests
+make verify-js       # Check embedded web UI JS syntax with node
+make verify-secrets  # Scan git history with gitleaks (if installed)
 make build-headless  # Build native Blood binary -> dist/fastshare
-make build           # Build with wgpu-native renderer (requires system webgpu headers)
+make build           # Build with wgpu-native renderer (~/.local/wgpu-native)
 ```
 
 ## License
