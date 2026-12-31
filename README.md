@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/vassity/fastshare.svg)](https://bloodpkg.org/pkg/vassity/fastshare/)
+
 <p align="center">
   <img src="assets/banner.svg" alt="FastShare — Fast Home Wi-Fi photo sync between phone and PC" width="100%" />
 </p>
