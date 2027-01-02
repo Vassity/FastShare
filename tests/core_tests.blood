@@ -148,29 +148,32 @@ test "remove_by_id removes exact item and leaves others intact" {
     assert idx.items[0].id == "keep1"
 }
 
-test "scan_existing_media indexes valid images and skips non-media/duplicates" {
+test "scan_existing_media indexes valid files and skips scripts/HTML/duplicates" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("fastshare_scan_")?
         let base = dir.path().clone()
         defer { dir.close() ?? () }
         let jpg: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]
-        let txt = std.bytes.of_str("not an image")
+        let txt = std.bytes.of_str("hello notes")
+        let sh = std.bytes.of_str("#!/bin/sh\necho no\n")
+        let html = std.bytes.of_str("<html><body>no</body></html>")
         std.sys.Fs.write(std.path.join(base, "real.jpg"), jpg)?
         std.sys.Fs.write(std.path.join(base, "dup.jpg"), jpg)?
         std.sys.Fs.write(std.path.join(base, "notes.txt"), txt)?
+        std.sys.Fs.write(std.path.join(base, "evil.sh"), sh)?
+        std.sys.Fs.write(std.path.join(base, "page.html"), html)?
         let idx = FastShare.model.empty_index()
         let added = FastShare.store.scan_existing_media(base, mut idx, "2026-12-25")
-        assert added == 1u64
-        assert idx.items.len() == 1
-        assert idx.items[0].filename == "real.jpg" || idx.items[0].filename == "dup.jpg"
+        assert added == 2u64
+        assert idx.items.len() == 2
 
-        // Hidden hash prevents re-adding removed-from-app photo while keeping file on disk
+        // Hidden hash prevents re-adding removed-from-app item while keeping file on disk
         let h = idx.items[0].sha256.clone()
         FastShare.store.add_hidden(base, h)?
         assert FastShare.store.load_hidden(base).contains(h)
         let idx2 = FastShare.model.empty_index()
         let added2 = FastShare.store.scan_existing_media(base, mut idx2, "2026-12-25")
-        assert added2 == 0u64
+        assert added2 == 1u64
     }
 }
 
@@ -368,4 +371,131 @@ test "scan_thumb_ids, remove_hidden, and zero-copy writers work cleanly" {
         assert !remaining.contains("hash1")
         assert remaining.contains("hash2")
     }
+}
+
+test "detect_file accepts audio, video, image, and document formats while blocking scripts/executables" {
+    // MP3 with ID3v2 tag
+    let mp3_id3: Vec<u8> = [73, 68, 51, 3, 0, 0, 0, 0, 0, 10, 0, 0]
+    let .Some(d_mp3) = FastShare.media.detect_file(mp3_id3.view_of(), "track.mp3") else { assert false; return }
+    assert d_mp3.kind == FastShare.model.MediaKind.Audio
+    assert d_mp3.ext == "mp3"
+    assert d_mp3.mime_type == "audio/mpeg"
+
+    // Raw MPEG-1 Layer III MP3 frame sync (0xFF 0xFB 0x90 0x00)
+    let mp3_raw: Vec<u8> = [0xff, 0xfb, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00]
+    let .Some(d_mp3r) = FastShare.media.detect_file(mp3_raw.view_of(), "raw.mp3") else { assert false; return }
+    assert d_mp3r.kind == FastShare.model.MediaKind.Audio
+    assert d_mp3r.ext == "mp3"
+
+    // MP3 with leading zero padding (folder detection edge case)
+    let mp3_pad: Vec<u8> = [0, 0, 0, 0, 0xff, 0xfb, 0x90, 0x00]
+    let .Some(d_mp3p) = FastShare.media.detect_file(mp3_pad.view_of(), "padded.MP3") else { assert false; return }
+    assert d_mp3p.ext == "mp3"
+
+    // Raw ADTS AAC (0xFF 0xF1 0x50 0x80 0x02 0x1F 0xFC)
+    let aac: Vec<u8> = [0xff, 0xf1, 0x50, 0x80, 0x02, 0x1f, 0xfc]
+    let .Some(d_aac) = FastShare.media.detect_file(aac.view_of(), "voice.aac") else { assert false; return }
+    assert d_aac.kind == FastShare.model.MediaKind.Audio
+    assert d_aac.ext == "aac"
+
+    // WAV (RIFF....WAVE)
+    let wav = std.bytes.of_str("RIFF\x24\x00\x00\x00WAVEfmt ")
+    let .Some(d_wav) = FastShare.media.detect_file(wav.view_of(), "beat.wav") else { assert false; return }
+    assert d_wav.kind == FastShare.model.MediaKind.Audio
+    assert d_wav.ext == "wav"
+
+    // FLAC
+    let flac = std.bytes.of_str("fLaC\x00\x00\x00\x22")
+    let .Some(d_flac) = FastShare.media.detect_file(flac.view_of(), "song.flac") else { assert false; return }
+    assert d_flac.ext == "flac"
+
+    // M4A (ftypM4A )
+    let m4a: Vec<u8> = [0x00, 0x00, 0x00, 0x1c, 102, 116, 121, 112, 77, 52, 65, 32]
+    let .Some(d_m4a) = FastShare.media.detect_file(m4a.view_of(), "memo.m4a") else { assert false; return }
+    assert d_m4a.kind == FastShare.model.MediaKind.Audio
+    assert d_m4a.ext == "m4a"
+
+    // OGG Opus & Vorbis
+    let opus = std.bytes.of_str("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x13OpusHead")
+    let .Some(d_opus) = FastShare.media.detect_file(opus.view_of(), "note.opus") else { assert false; return }
+    assert d_opus.ext == "opus"
+
+    let ogg = std.bytes.of_str("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x1evorbis")
+    let .Some(d_ogg) = FastShare.media.detect_file(ogg.view_of(), "clip.ogg") else { assert false; return }
+    assert d_ogg.ext == "ogg"
+
+    // AMR audio allowed, shell scripts still blocked
+    let amr = std.bytes.of_str("#!AMR\n\x00\x00")
+    let .Some(d_amr) = FastShare.media.detect_file(amr.view_of(), "call.amr") else { assert false; return }
+    assert d_amr.ext == "amr"
+
+    // WebM video
+    let webm: Vec<u8> = [0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00, 0x77, 0x65, 0x62, 0x6d]
+    let .Some(d_webm) = FastShare.media.detect_file(webm.view_of(), "clip.webm") else { assert false; return }
+    assert d_webm.kind == FastShare.model.MediaKind.Video
+    assert d_webm.ext == "webm"
+
+    // PDF, DOCX (hint-preserving ZIP), APK coerced to ZIP, GZIP .tar.gz, safe TXT
+    let pdf = std.bytes.of_str("%PDF-1.7\n")
+    let .Some(d_pdf) = FastShare.media.detect_file(pdf.view_of(), "doc.pdf") else { assert false; return }
+    assert d_pdf.kind == FastShare.model.MediaKind.Document
+    assert d_pdf.ext == "pdf"
+
+    let zip: Vec<u8> = [0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]
+    let .Some(d_docx) = FastShare.media.detect_file(zip.view_of(), "report.docx") else { assert false; return }
+    assert d_docx.ext == "docx"
+    let .Some(d_apk) = FastShare.media.detect_file(zip.view_of(), "app.apk") else { assert false; return }
+    assert d_apk.ext == "zip"
+
+    let gz: Vec<u8> = [0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00]
+    let .Some(d_tgz) = FastShare.media.detect_file(gz.view_of(), "backup.tar.gz") else { assert false; return }
+    assert d_tgz.ext == "tar.gz"
+    assert FastShare.media.sanitize_filename_with_stem("backup.tar.gz", "tar.gz", "file") == "backup.tar.gz"
+
+    let txt = std.bytes.of_str("Hello FastShare!\n")
+    let .Some(d_txt) = FastShare.media.detect_file(txt.view_of(), "notes.txt") else { assert false; return }
+    assert d_txt.ext == "txt"
+
+    // Strict rejections: HTML disguised as .txt, shell script disguised as .txt, ELF binary, SVG
+    let html_txt = std.bytes.of_str("  <script>alert(1)</script>")
+    assert FastShare.media.detect_file(html_txt.view_of(), "evil.txt").is_none()
+    let sh_txt = std.bytes.of_str("#!/bin/bash\nwhoami\n")
+    assert FastShare.media.detect_file(sh_txt.view_of(), "evil.txt").is_none()
+    let elf: Vec<u8> = [0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01, 0x01, 0x00]
+    assert FastShare.media.detect_file(elf.view_of(), "bin.txt").is_none()
+    let svg = std.bytes.of_str("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+    assert FastShare.media.detect_file(svg.view_of(), "pic.svg").is_none()
+    assert FastShare.media.detect_file(txt.view_of(), "script.sh").is_none()
+    assert FastShare.media.detect_file(txt.view_of(), "page.html").is_none()
+}
+
+test "scan_existing_media detects audio and documents in folder and preserves all 4 group labels" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("fastshare_multi_")?
+        let base = dir.path().clone()
+        defer { dir.close() ?? () }
+        let mp3: Vec<u8> = [73, 68, 51, 3, 0, 0, 0, 0, 0, 12, 0xff, 0xfb]
+        let pdf = std.bytes.of_str("%PDF-1.7\n%ok\n")
+        let part: Vec<u8> = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]
+        std.sys.Fs.write(std.path.join(base, "song.mp3"), mp3)?
+        std.sys.Fs.write(std.path.join(base, "guide.pdf"), pdf)?
+        std.sys.Fs.write(std.path.join(base, "upload.jpg.part"), part)?
+        let idx = FastShare.model.empty_index()
+        let added = FastShare.store.scan_existing_media(base, mut idx, "2026-12-30")
+        assert added == 2u64
+        let groups = FastShare.store.view_by_device_type(idx)
+        assert groups.len() == 2u64
+        assert groups[0].label == "This PC • Audio"
+        assert groups[1].label == "This PC • Files"
+        assert idx.items[0].created_at_ms > 0u64 || idx.items[0].date_day == "2026-12-30"
+    }
+}
+
+test "unique_filename_two_sets resolves collisions across used and in-flight sets including tar.gz" {
+    let used = Set.new<str>()
+    let inflight = Set.new<str>()
+    used.insert("archive.tar.gz")
+    inflight.insert("archive (2).tar.gz")
+    assert FastShare.media.unique_filename_two_sets("archive.tar.gz", used, inflight) == "archive (3).tar.gz"
+    assert FastShare.media.unique_filename_two_sets("fresh.mp3", used, inflight) == "fresh.mp3"
 }

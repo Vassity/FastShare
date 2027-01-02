@@ -3,6 +3,7 @@ namespace FastShare.ui_app
 @derive(Copy, Eq)
 pub enum Msg {
     Refresh,
+    Rescan,
     SelectTabOrder,
     SelectTabDate,
     SelectTabDevice,
@@ -95,6 +96,8 @@ fn pending_request_count(pending: Vec<FastShare.model.PairRequest>) -> u64 {
     n
 }
 
+fn c_green_bg() -> ui.Color { ui.Color { r: 0.006, g: 0.015, b: 0.010, a: 1.0 } }
+
 fn draw_item_row(
     mut v: ui.View<Msg>,
     key: str,
@@ -104,6 +107,8 @@ fn draw_item_row(
     meta_st: ui.StyleId,
     pill_photo_st: ui.StyleId,
     pill_video_st: ui.StyleId,
+    pill_audio_st: ui.StyleId,
+    pill_doc_st: ui.StyleId,
     pill_mode_st: ui.StyleId,
 ) {
     v.row(key, ui.Box { w: .Fill, align: .Center, gap: 10.0, style: row_st }) { mut v =>
@@ -112,8 +117,11 @@ fn draw_item_row(
             let sz = FastShare.media.format_bytes(it.size_bytes)
             v.text("${key}_meta", "${it.device_name} · ${sz} · ${it.date_day}", meta_st)
         }
-        let is_vid = it.kind_label == "video"
-        v.text("${key}_kind", if is_vid { "Video" } else { "Photo" }, if is_vid { pill_video_st } else { pill_photo_st })
+        let k_st = if it.kind_label == "video" { pill_video_st }
+                   else if it.kind_label == "audio" { pill_audio_st }
+                   else if it.kind_label == "document" { pill_doc_st }
+                   else { pill_photo_st }
+        v.text("${key}_kind", FastShare.model.kind_display(it.kind_label), k_st)
         v.text("${key}_mode", if it.transfer_mode == "move" { "Move" } else { "Copy" }, pill_mode_st)
     }
 }
@@ -138,6 +146,8 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
     let status_wait_st = v.style(ui.Style { color: .Some(c_amber()), font: ui.Font { scale: 0.75, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
     let pill_photo_st = v.style(ui.Style { bg: .Some(c_bg()), border: .Some(c_border_hi()), border_w: 1.0, radius: 5.0, color: .Some(c_muted()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
     let pill_video_st = v.style(ui.Style { bg: .Some(c_amber_bg()), border: .Some(c_amber()), border_w: 1.0, radius: 5.0, color: .Some(c_amber()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let pill_audio_st = v.style(ui.Style { bg: .Some(c_green_bg()), border: .Some(c_green()), border_w: 1.0, radius: 5.0, color: .Some(c_green()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
+    let pill_doc_st = v.style(ui.Style { bg: .Some(c_bg()), border: .Some(c_border_hi()), border_w: 1.0, radius: 5.0, color: .Some(c_fg()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Center, explicit_face: true } })
     let pill_mode_st = v.style(ui.Style { bg: .Some(c_bg()), border: .Some(c_border()), border_w: 1.0, radius: 5.0, color: .Some(c_dim()), pad: ui.Insets.xy(7.0, 2.0), font: ui.Font { scale: 0.72, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Center, explicit_face: true } })
     let nav_st = v.style(ui.Style { bg: .Some(c_rail()), hover_bg: .Some(c_surface()), radius: 7.0, color: .Some(c_muted()), pad: ui.Insets.xy(10.0, 7.0), font: ui.Font { scale: 0.84, face: ui.FACE_REGULAR, size_pt: 0.0, align: .Left, explicit_face: true } })
     let nav_active_st = v.style(ui.Style { bg: .Some(c_hover()), hover_bg: .Some(c_hover()), radius: 7.0, color: .Some(c_fg()), pad: ui.Insets.xy(10.0, 7.0), font: ui.Font { scale: 0.84, face: ui.FACE_SEMIBOLD, size_pt: 0.0, align: .Left, explicit_face: true } })
@@ -200,6 +210,7 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
                     v.text("hdr_sub", "${s.index.items.len()} items · ${total_sz} · ${s.status_line}", muted_st)
                 }
                 v.button_styled("b_open", "Open Folder", btn_st, .OpenFolder)
+                v.button_styled("b_scan", "Rescan", btn_st, .Rescan)
                 v.button_styled("b_ref", "Refresh", btn_st, .Refresh)
             }
 
@@ -255,18 +266,18 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
             // Gallery Area
             v.scroll("gallery_scroll", ui.Box { w: .Fill, h: .Fill, gap: 6.0, style: card_st }) { mut v =>
                 if s.index.items.is_empty() {
-                    v.text("empty_msg", "No photos saved yet. Pair a phone on Home Wi-Fi to transfer full-quality originals into this folder.", muted_st)
+                    v.text("empty_msg", "No files saved yet. Pair a phone on Home Wi-Fi to transfer photos, videos, audio, or documents into this folder.", muted_st)
                 } else if s.active_tab == .TransferOrder {
                     let items = FastShare.store.view_transfer_order(s.index)
                     for i in 0..items.len() {
-                        draw_item_row(mut v, "ord_${i}", items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_mode_st)
+                        draw_item_row(mut v, "ord_${i}", items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_audio_st, pill_doc_st, pill_mode_st)
                     }
                 } else if s.active_tab == .ByDate {
                     let groups = FastShare.store.view_by_date(s.index)
                     for g in 0..groups.len() {
                         v.text("dg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
                         for i in 0..groups[g].items.len() {
-                            draw_item_row(mut v, "dt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_mode_st)
+                            draw_item_row(mut v, "dt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_audio_st, pill_doc_st, pill_mode_st)
                         }
                     }
                 } else {
@@ -274,7 +285,7 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
                     for g in 0..groups.len() {
                         v.text("dvg_${g}", "${groups[g].label} (${groups[g].items.len()})", group_st)
                         for i in 0..groups[g].items.len() {
-                            draw_item_row(mut v, "dvt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_mode_st)
+                            draw_item_row(mut v, "dvt_${g}_${i}", groups[g].items[i], row_st, body_st, muted_st, pill_photo_st, pill_video_st, pill_audio_st, pill_doc_st, pill_mode_st)
                         }
                     }
                 }
@@ -288,6 +299,16 @@ pub fn draw(s: UiState, mut v: ui.View<Msg>) {
 pub fn on(mut s: UiState, move msg: Msg, mut _cmds: ui.Cmds<Msg>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } {
     match move msg {
         .Refresh => sync_from_store(mut s),
+        .Rescan => {
+            let today = FastShare.config.today_ymd()
+            let added = FastShare.store.scan_existing_media_with_limit(s.cfg.storage_dir, mut s.index, today, s.cfg.max_upload_bytes)
+            if added > 0u64 {
+                let _ = FastShare.store.save_index(s.cfg.storage_dir, s.index) catch { std.sys.IoError { .. } => () }
+                s.status_line = "Detected ${added} new file(s) • Home Wi-Fi only"
+            } else {
+                s.status_line = "Folder is up to date (${s.index.items.len()} items)"
+            }
+        },
         .SelectTabOrder => s.active_tab = .TransferOrder,
         .SelectTabDate => s.active_tab = .ByDate,
         .SelectTabDevice => s.active_tab = .ByDeviceType,

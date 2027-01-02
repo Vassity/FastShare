@@ -21,17 +21,22 @@
    - Session tokens are stored hashed with **SHA-256** (`.fastshare/index.json` inside `0700` owner-only `.fastshare/` directories).
    - Clicking **Disconnect** revokes a device immediately (`401 Unauthorized` on subsequent requests) and clears its session cookie.
    - The web UI serves strict security headers (`Cache-Control: no-store`, `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`).
-3. **Strict Media-Only Validation**
-   - Every upload (and thumbnail upload, capped at 256 KB) is inspected by leading magic bytes before saving.
-   - Allowed: `JPEG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, `AVIF`, `MP4`, `MOV`, `M4V`.
-   - Rejected: SVG (`image/svg+xml` XSS risk), HTML, XML, shell scripts, executables, and arbitrary files (`415 Unsupported Media Type`).
+3. **Verified File Allowlist & Safe Document Serving**
+   - Every upload (and thumbnail upload, capped at 256 KB and restricted strictly to images) is inspected by leading magic bytes before saving; folder scans inspect a 512-byte prefix with `OpenHow.ReadNonBlockNoFollow` and skip dotfiles and `.part` files.
+   - Allowed images: `JPEG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, `AVIF`, `BMP`, `TIFF`.
+   - Allowed video: `MP4`, `MOV`, `M4V`, `WEBM`, `MKV`, `3GP`, `AVI`, `OGV`, `WMV`.
+   - Allowed audio: `MP3`, `M4A`, `M4B`, `M4P`, `WAV`, `FLAC`, `OGG`, `OPUS`, `AAC`, `AIFF`, `CAF`, `MIDI`, `WMA`, `AMR` (`#!AMR\n`).
+   - Allowed documents & archives: `PDF`, `RTF`, `ZIP`, Office/eBook ZIP formats (`DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `EPUB`, `CBZ`), legacy OLE2 (`DOC`, `XLS`, `PPT` only — blocks `.msi`), `7Z`, `RAR`, `GZ` / `TGZ` / `TAR.GZ`, `XZ`, `ZST`, `TAR`, and safe plain-text/data (`TXT`, `MD`, `CSV`, `JSON`, `LOG`, `SRT`, `VTT` with no NUL/binary bytes, leading `<`, or `#!`).
+   - Documents and archives are always served with **`Content-Disposition: attachment`**, **`Content-Security-Policy: sandbox`**, and **`X-Content-Type-Options: nosniff`**. Unknown ZIP subtypes (e.g. `.apk`, `.jar`) are coerced to `.zip`.
+   - Rejected (`415 Unsupported File Type`): `SVG` (`image/svg+xml` XSS risk), `HTML`, `XML`, shell/interpreter scripts (`#!` except exact `#!AMR\n`), `ELF` binaries, executables, `.msi` installers, and disguised HTML/scripts renamed to `.txt`.
 4. **Filesystem Safety, OS Integration & Integrity**
-   - Filenames are percent-decoded with full RFC 3986 handling (mapping `/` and `\` to `_`), stripped of directory segments (`../`, `\\`), null bytes, and reserved punctuation; extensions are always rewritten to match verified magic bytes, and `Content-Disposition` filenames are sanitized against header-breaking bytes.
+   - Filenames are percent-decoded with full RFC 3986 handling (mapping `/` and `\` to `_`), stripped of directory segments (`../`, `\\`), null bytes, and reserved punctuation; extensions are always rewritten to match verified types (preserving compound `.tar.gz`), and `Content-Disposition` filenames are sanitized against header-breaking bytes.
    - Native OS integrations (`open_folder`, `move_to_trash`, `detect_lan_ip`, `pick_folder_native`) invoke executables directly with `argv` arrays — zero shell interpolation (`sh -c`) and zero predictable `/tmp` files.
-   - Media reads reject symlinks (`OpenHow.ReadNonBlockNoFollow`), validate single-segment filenames, and support HTTP `Range` (`206`) and `ETag` (`304`).
-   - Atomic writes write to `.fastshare/tmp/<id>.part` first and rename into `~/Pictures/FastShare/` only after completion. Parallel uploads reserve filenames atomically to prevent overwrites.
+   - Media reads reject symlinks (`OpenHow.ReadNonBlockNoFollow`), validate single-segment filenames, and support HTTP `Range` (`206`), `HEAD` with exact `Content-Length`, and `ETag` (`304`).
+   - Atomic durable writes commit files into the active folder only after completion. Parallel uploads reserve unique filenames atomically in memory to prevent overwrites.
+   - **`POST /api/host/rescan`** requires the PC-only `host_key` and hashes newly dropped files outside the state mutex.
    - **`Remove from app`** (`/api/media/{id}/hide`) only updates FastShare's index and `.fastshare/hidden.txt` — original files stay untouched on both PC and phone.
-   - `verified: true` and the `sha256` digest are only returned after the atomic rename succeeds, protecting **Move & Free Up Space** workflows from data loss.
+   - `verified: true` and the `sha256` digest are only returned after the durable write succeeds, protecting **Move & Free Up Space** workflows from data loss.
 5. **Safe to Record on Video**
    - Private `192.168.x.x` addresses cannot be routed from the internet.
    - Filmed QR pairing tokens can be invalidated instantly via **Refresh QR** or restarting the server.

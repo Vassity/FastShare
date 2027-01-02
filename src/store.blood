@@ -74,7 +74,25 @@ pub fn remove_thumb_quiet(storage_dir: str, media_id: str) needs { std.sys.Fs } 
     let _ = std.sys.Fs.remove(th) catch { std.sys.IoError { .. } => () }
 }
 
-/// Loads SHA-256 hashes of photos removed from the FastShare app (kept safely on disk).
+/// Loads hidden SHA-256 hashes directly into a `Set<str>` for O(1) lookup and caching.
+pub fn load_hidden_set(storage_dir: str) -> Set<str> needs { std.sys.Fs } {
+    let out = Set.new<str>()
+    let p = hidden_path(storage_dir)
+    let raw = std.sys.Fs.read_text(p) catch {
+        std.sys.IoError { .. } => return out,
+        std.Malformed { .. } => return out,
+    }
+    let lines = raw.lines()
+    for i in 0..lines.len() {
+        let h = lines[i].trim()
+        if !h.is_empty() {
+            out.insert(h)
+        }
+    }
+    out
+}
+
+/// Loads SHA-256 hashes of items removed from the FastShare app (kept safely on disk).
 pub fn load_hidden(storage_dir: str) -> Vec<str> needs { std.sys.Fs } {
     let p = hidden_path(storage_dir)
     let raw = std.sys.Fs.read_text(p) catch {
@@ -196,8 +214,9 @@ pub fn remove_by_id(mut idx: FastShare.model.IndexData, id: str) -> Option<FastS
     .Some(removed)
 }
 
-/// Reads the first 32 bytes (or whole file if smaller) to check media magic bytes without loading large non-media files.
-fn sniff_file_prefix(full_path: str, max_bytes: u64) -> Option<FastShare.media.DetectedMedia> needs { std.sys.Fs } {
+/// Reads the first 512 bytes (or whole file if smaller) and file mtime to detect safe files
+/// (images, videos, audio, documents, archives) without loading large unsupported files into RAM.
+fn sniff_file_prefix(full_path: str, filename_hint: str, max_bytes: u64) -> Option<(FastShare.media.DetectedMedia, u64)> needs { std.sys.Fs } {
     let fd = std.sys.Fs.open_os(std.path.OsPath.from_str(full_path), std.sys.OpenHow.ReadNonBlockNoFollow) catch {
         std.sys.IoError { .. } => return .None,
     }
@@ -205,48 +224,45 @@ fn sniff_file_prefix(full_path: str, max_bytes: u64) -> Option<FastShare.media.D
     let st = std.sys.Fs.stat_fd(fd) catch {
         std.sys.IoError { .. } => return .None,
     }
-    if st.len < 4u64 || st.len > max_bytes {
+    if st.len == 0u64 || st.len > max_bytes {
         return .None
     }
-    let want: u64 = if st.len < 32u64 { st.len } else { 32u64 }
+    let want: u64 = if st.len < 512u64 { st.len } else { 512u64 }
     let head = std.sys.Fs.read_exact_at(fd, 0u64, want) catch {
         std.sys.IoError { .. } => return .None,
     }
-    FastShare.media.detect_media(head.view_of())
+    let .Some(det) = FastShare.media.detect_file(head.view_of(), filename_hint) else {
+        return .None
+    }
+    let mtime_ms: u64 = if st.modified.ns > 0i64 { st.modified.ns.to_u64() / 1000000u64 } else { 0u64 }
+    .Some((det, mtime_ms))
 }
 
-/// Scans top-level files already inside `storage_dir` and registers valid photos/videos up to `max_bytes`.
-/// Uses O(1) hash/name sets and reads only a 32-byte header before loading full bytes.
-pub fn scan_existing_media_with_limit(
+/// Scans top-level files inside `storage_dir` and returns newly detected items without mutating shared state.
+/// Uses O(1) hash/name sets, reads only a 512-byte header before loading full bytes, and records file mtime.
+pub fn scan_new_items_snapshot(
     storage_dir: str,
-    mut idx: FastShare.model.IndexData,
+    existing_names: Set<str>,
+    existing_hashes: Set<str>,
+    hidden_set: Set<str>,
     fallback_day: str,
     max_bytes: u64,
-) -> u64 needs { std.sys.Fs, std.sys.Random } {
-    let entries = try { std.sys.Fs.list(storage_dir)? } catch { std.sys.IoError { .. } => return 0u64 }
-    let hidden_list = load_hidden(storage_dir)
-    let hidden_set = Set.new<str>()
-    for i in 0..hidden_list.len() {
-        hidden_set.insert(hidden_list[i].clone())
-    }
-    let existing_names = Set.new<str>()
-    let existing_hashes = Set.new<str>()
-    for i in 0..idx.items.len() {
-        existing_names.insert(idx.items[i].filename.clone())
-        existing_hashes.insert(idx.items[i].sha256.clone())
-    }
-    let added: u64 = 0u64
+) -> Vec<FastShare.model.MediaItem> needs { std.sys.Fs, std.sys.Random } {
+    let found = Vec.new<FastShare.model.MediaItem>()
+    let entries = try { std.sys.Fs.list(storage_dir)? } catch { std.sys.IoError { .. } => return found }
+    let seen_names = Set.new<str>()
+    let seen_hashes = Set.new<str>()
     for e in entries {
-        if e.name.starts_with(".") || !FastShare.media.is_safe_single_filename(e.name) {
+        if e.name.starts_with(".") || e.name.ends_with(".part") || !FastShare.media.is_safe_single_filename(e.name) {
             continue
         }
         match e.kind {
             .File => {
-                if existing_names.contains(e.name) {
+                if existing_names.contains(e.name) || seen_names.contains(e.name) {
                     continue
                 }
                 let full_path = std.path.join(storage_dir, e.name)
-                let .Some(det) = sniff_file_prefix(full_path, max_bytes) else {
+                let .Some((det, mtime_ms)) = sniff_file_prefix(full_path, e.name, max_bytes) else {
                     continue
                 }
                 let raw = std.sys.Fs.read(full_path) catch { std.sys.IoError { .. } => continue }
@@ -254,16 +270,17 @@ pub fn scan_existing_media_with_limit(
                     continue
                 }
                 let hash = FastShare.media.sha256_hex(raw.view_of())
-                if existing_hashes.contains(hash) || hidden_set.contains(hash) {
+                if existing_hashes.contains(hash) || hidden_set.contains(hash) || seen_hashes.contains(hash) {
                     continue
                 }
                 let new_id = FastShare.auth.random_hex(8u64)
                 if new_id.is_empty() {
                     continue
                 }
+                let day = if mtime_ms > 0u64 { day_from_ms(mtime_ms) } else { fallback_day.clone() }
                 let item = FastShare.model.MediaItem {
                     id: new_id,
-                    order_seq: idx.next_seq,
+                    order_seq: 0u64,
                     filename: e.name.clone(),
                     mime_type: det.mime_type.clone(),
                     ext: det.ext.clone(),
@@ -272,18 +289,41 @@ pub fn scan_existing_media_with_limit(
                     sha256: hash.clone(),
                     device_id: "pc",
                     device_name: "This PC",
-                    date_day: fallback_day.clone(),
-                    created_at_ms: 0u64,
+                    date_day: day,
+                    created_at_ms: mtime_ms,
                     transfer_mode: "copy",
                 }
-                existing_names.insert(e.name.clone())
-                existing_hashes.insert(hash)
-                idx.next_seq += 1u64
-                idx.items.push(move item)
-                added += 1u64
+                seen_names.insert(e.name.clone())
+                seen_hashes.insert(hash)
+                found.push(move item)
             },
             _ => {},
         }
+    }
+    found
+}
+
+/// Scans top-level files already inside `storage_dir` and registers valid photos, videos, audio, and files up to `max_bytes`.
+pub fn scan_existing_media_with_limit(
+    storage_dir: str,
+    mut idx: FastShare.model.IndexData,
+    fallback_day: str,
+    max_bytes: u64,
+) -> u64 needs { std.sys.Fs, std.sys.Random } {
+    let hidden_set = load_hidden_set(storage_dir)
+    let existing_names = Set.new<str>()
+    let existing_hashes = Set.new<str>()
+    for i in 0..idx.items.len() {
+        existing_names.insert(idx.items[i].filename.clone())
+        existing_hashes.insert(idx.items[i].sha256.clone())
+    }
+    let found = scan_new_items_snapshot(storage_dir, existing_names, existing_hashes, hidden_set, fallback_day, max_bytes)
+    let added = found.len()
+    for i in 0..found.len() {
+        let it = found[i].clone()
+        it.order_seq = idx.next_seq
+        idx.next_seq += 1u64
+        idx.items.push(move it)
     }
     added
 }
@@ -298,6 +338,15 @@ pub fn all_filenames(idx: FastShare.model.IndexData) -> Vec<str> {
     let out = Vec.with_capacity<str>(idx.items.len())
     for i in 0..idx.items.len() {
         out.push(idx.items[i].filename.clone())
+    }
+    out
+}
+
+/// Collects all current SHA-256 hashes into a `Set<str>` for O(1) scan deduplication.
+pub fn hash_set(idx: FastShare.model.IndexData) -> Set<str> {
+    let out = Set.new<str>()
+    for i in 0..idx.items.len() {
+        out.insert(idx.items[i].sha256.clone())
     }
     out
 }
@@ -365,7 +414,7 @@ pub fn view_by_device_type(idx: FastShare.model.IndexData) -> Vec<FastShare.mode
     for i in 0..items.len() {
         let item = items[i].clone()
         let dev = if item.device_name.is_empty() { "Device" } else { item.device_name.clone() }
-        let kind_word = if item.kind_label == "video" { "Videos" } else { "Photos" }
+        let kind_word = FastShare.model.kind_plural(item.kind_label)
         let key = "${dev} • ${kind_word}"
         push_grouped(mut groups, mut group_index, move key, move item)
     }

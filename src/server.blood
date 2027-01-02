@@ -9,11 +9,50 @@ pub struct SharedState {
     pub qr_token: str,
     pub host_key: str,
     pub index: FastShare.model.IndexData,
+    pub id_to_pos: Map<str, u64>,
+    pub sha_to_id: Map<str, str>,
+    pub used_names: Set<str>,
+    pub hidden_hashes: Set<str>,
     pub thumb_ids: Set<str>,
     pub pending: Vec<FastShare.model.PairRequest>,
     pub in_flight_names: Set<str>,
+    pub cached_media_json: str,
+    pub cached_media_rev: u64,
+    pub cached_host_json: str,
+    pub cached_host_rev: u64,
     pub state_rev: u64,
     pub last_event: str,
+}
+
+fn rebuild_lookups(mut st: SharedState) {
+    let id_map = Map.new<str, u64>()
+    let sha_map = Map.new<str, str>()
+    let names = Set.new<str>()
+    for i in 0..st.index.items.len() {
+        let it = st.index.items[i]
+        id_map.insert(it.id.clone(), i)
+        sha_map.insert(it.sha256.clone(), it.id.clone())
+        names.insert(it.filename.clone())
+    }
+    st.id_to_pos = move id_map
+    st.sha_to_id = move sha_map
+    st.used_names = move names
+    st.cached_media_rev = 0u64
+    st.cached_host_rev = 0u64
+}
+
+fn lookup_item_view(st: SharedState, media_id: str) -> Option<FastShare.model.MediaItem> {
+    if st.id_to_pos.lookup(media_id) is .Some(pos) && pos < st.index.items.len() {
+        return .Some(st.index.items[pos].clone())
+    }
+    .None
+}
+
+fn lookup_by_sha(st: SharedState, sha256: str) -> Option<FastShare.model.MediaItem> {
+    if st.sha_to_id.lookup(sha256) is .Some(eid) {
+        return lookup_item_view(st, eid)
+    }
+    .None
 }
 
 enum UploadPrep {
@@ -31,30 +70,13 @@ const MAX_SINGLE_RANGE_BYTES: u64 = 16u64 * 1024u64 * 1024u64 // 16 MB max slice
 const MAX_THUMB_FALLBACK_BYTES: u64 = 16u64 * 1024u64 * 1024u64 // 16 MB cap when falling back to original image
 const MAX_THUMB_FILE_BYTES: u64 = 262144u64 // 256 KB max thumbnail size
 
-pub fn new_state(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData) -> std.sync.Shared<std.sync.Mutex<SharedState>> {
-    let st = SharedState {
-        storage_dir: cfg.storage_dir.clone(),
-        lan_ip: cfg.lan_ip.clone(),
-        port: cfg.port,
-        max_upload_bytes: cfg.max_upload_bytes,
-        qr_token: qr_token.clone(),
-        host_key: host_key.clone(),
-        index: move idx,
-        thumb_ids: Set.new<str>(),
-        pending: Vec.new<FastShare.model.PairRequest>(),
-        in_flight_names: Set.new<str>(),
-        state_rev: 1u64,
-        last_event: "Ready on Home Wi-Fi",
-    }
-    std.sync.Shared.new_mutex<SharedState>(move st)
-}
-
-fn new_state_with_thumbs(
+fn new_state_full(
     cfg: FastShare.config.AppConfig,
     qr_token: str,
     host_key: str,
     move idx: FastShare.model.IndexData,
     move thumbs: Set<str>,
+    move hidden: Set<str>,
 ) -> std.sync.Shared<std.sync.Mutex<SharedState>> {
     let st = SharedState {
         storage_dir: cfg.storage_dir.clone(),
@@ -64,13 +86,26 @@ fn new_state_with_thumbs(
         qr_token: qr_token.clone(),
         host_key: host_key.clone(),
         index: move idx,
+        id_to_pos: Map.new<str, u64>(),
+        sha_to_id: Map.new<str, str>(),
+        used_names: Set.new<str>(),
+        hidden_hashes: move hidden,
         thumb_ids: move thumbs,
         pending: Vec.new<FastShare.model.PairRequest>(),
         in_flight_names: Set.new<str>(),
+        cached_media_json: "",
+        cached_media_rev: 0u64,
+        cached_host_json: "",
+        cached_host_rev: 0u64,
         state_rev: 1u64,
         last_event: "Ready on Home Wi-Fi",
     }
+    rebuild_lookups(mut st)
     std.sync.Shared.new_mutex<SharedState>(move st)
+}
+
+pub fn new_state(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData) -> std.sync.Shared<std.sync.Mutex<SharedState>> {
+    new_state_full(cfg, qr_token, host_key, move idx, Set.new<str>(), Set.new<str>())
 }
 
 fn persist_index_unlocked(
@@ -94,22 +129,6 @@ fn persist_index_unlocked(
     })
 }
 
-fn ascii_eq_ignore_case(a: str, b: str) -> bool {
-    if a.len() != b.len() {
-        return false
-    }
-    for i in 0..a.len() {
-        let ca = a.byte(i)
-        let cb = b.byte(i)
-        let la = if ca >= 65 && ca <= 90 { ca + 32 } else { ca }
-        let lb = if cb >= 65 && cb <= 90 { cb + 32 } else { cb }
-        if la != lb {
-            return false
-        }
-    }
-    true
-}
-
 /// Rejects cross-origin POSTs when an `Origin` header is supplied by a browser.
 /// Clients without `Origin` (iOS Shortcut, curl) are allowed.
 fn origin_matches_host(req: http.Request) -> bool {
@@ -127,7 +146,7 @@ fn origin_matches_host(req: http.Request) -> bool {
     } else {
         return false
     }
-    ascii_eq_ignore_case(rest, host.trim())
+    std.text.eq_ignore_ascii_case(rest, host.trim())
 }
 
 fn json_res(status: u16, move body: str) -> http.Response {
@@ -166,7 +185,16 @@ fn icon_svg() -> str {
 }
 
 fn web_manifest() -> str {
-    r##"{"name":"FastShare","short_name":"FastShare","description":"Fast Home Wi-Fi photo sync between phone and PC.","start_url":"/","display":"standalone","background_color":"#0f0f10","theme_color":"#0f0f10","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}"##
+    r##"{"name":"FastShare","short_name":"FastShare","description":"Fast Home Wi-Fi file, photo, video & audio sync between phone and PC.","start_url":"/","display":"standalone","background_color":"#0f0f10","theme_color":"#0f0f10","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}"##
+}
+
+fn head_response(status: u16, content_len: u64) -> http.Response {
+    http.Response {
+        status: status,
+        content_type: "",
+        headers: "",
+        body: http.Body.SizedEmpty(content_len),
+    }
 }
 
 fn etag_matches(req: http.Request, target_etag: str) -> bool {
@@ -298,6 +326,7 @@ fn serve_media_file(
     full_path: str,
     mime: str,
     fname: str,
+    kind_label: str,
     sha256: str,
     dl: str,
     req: http.Request,
@@ -316,7 +345,8 @@ fn serve_media_file(
     }
     let total_len = st.len
     let safe_fname = FastShare.media.sanitize_header_filename(fname)
-    let disp = if dl == "1" { "attachment; filename=\"${safe_fname}\"" } else { "inline; filename=\"${safe_fname}\"" }
+    let is_doc = kind_label == "document"
+    let disp = if dl == "1" || is_doc { "attachment; filename=\"${safe_fname}\"" } else { "inline; filename=\"${safe_fname}\"" }
     let is_head = req.method() == http.Method.Head
 
     if req.header("range") is .Some(range_hdr) {
@@ -327,7 +357,7 @@ fn serve_media_file(
                 let end_incl = if send_len == 0u64 { r.start } else { r.start + send_len - 1u64 }
                 let cr = "bytes ${r.start}-${end_incl}/${total_len}"
                 if is_head {
-                    return http.Response.empty(206u16)
+                    let res = head_response(206u16, send_len)
                         .with_content_type(mime)
                         .with_header("Accept-Ranges", "bytes")
                         .with_header("Content-Range", cr)
@@ -335,11 +365,12 @@ fn serve_media_file(
                         .with_header("X-Content-Type-Options", "nosniff")
                         .with_header("Cache-Control", cache_ctrl)
                         .with_header("Content-Disposition", disp)
+                    return if is_doc { res.with_header("Content-Security-Policy", "sandbox") } else { res }
                 }
                 let slice = std.sys.Fs.read_exact_at(fd, r.start, send_len) catch {
                     std.sys.IoError { .. } => return json_res(500u16, "{\"error\":\"read_failed\"}"),
                 }
-                return http.Response.bytes(206u16, move slice)
+                let res = http.Response.bytes(206u16, move slice)
                     .with_content_type(mime)
                     .with_header("Accept-Ranges", "bytes")
                     .with_header("Content-Range", cr)
@@ -347,6 +378,7 @@ fn serve_media_file(
                     .with_header("X-Content-Type-Options", "nosniff")
                     .with_header("Cache-Control", cache_ctrl)
                     .with_header("Content-Disposition", disp)
+                return if is_doc { res.with_header("Content-Security-Policy", "sandbox") } else { res }
             },
             .Unsatisfiable => {
                 return http.Response.empty(416u16)
@@ -358,30 +390,39 @@ fn serve_media_file(
     }
 
     if is_head {
-        return http.Response.empty(200u16)
+        let res = head_response(200u16, total_len)
             .with_content_type(mime)
             .with_header("Accept-Ranges", "bytes")
             .with_header("ETag", etag)
             .with_header("X-Content-Type-Options", "nosniff")
             .with_header("Cache-Control", cache_ctrl)
             .with_header("Content-Disposition", disp)
+        return if is_doc { res.with_header("Content-Security-Policy", "sandbox") } else { res }
     }
 
     let file_bytes = std.sys.Fs.read_exact_at(fd, 0u64, total_len) catch {
         std.sys.IoError { .. } => return json_res(500u16, "{\"error\":\"read_failed\"}"),
     }
-    http.Response.bytes(200u16, move file_bytes)
+    let res = http.Response.bytes(200u16, move file_bytes)
         .with_content_type(mime)
         .with_header("Accept-Ranges", "bytes")
         .with_header("ETag", etag)
         .with_header("X-Content-Type-Options", "nosniff")
         .with_header("Cache-Control", cache_ctrl)
         .with_header("Content-Disposition", disp)
+    if is_doc { res.with_header("Content-Security-Policy", "sandbox") } else { res }
 }
 
-/// Embedded Blood HTTP layer providing all FastShare v1 endpoints over Home Wi-Fi.
-pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key: str, move idx: FastShare.model.IndexData, move thumbs: Set<str>): http.App needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    let store: std.sync.Shared<std.sync.Mutex<SharedState>> = new_state_with_thumbs(cfg, qr_token, host_key, move idx, move thumbs)
+/// Embedded Blood HTTP layer providing all FastShare endpoints over Home Wi-Fi.
+pub layer FastShareHttp(
+    cfg: FastShare.config.AppConfig,
+    qr_token: str,
+    host_key: str,
+    move idx: FastShare.model.IndexData,
+    move thumbs: Set<str>,
+    move hidden: Set<str>,
+): http.App needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    let store: std.sync.Shared<std.sync.Mutex<SharedState>> = new_state_full(cfg, qr_token, host_key, move idx, move thumbs, move hidden)
     let idx_write_lock: std.sync.Shared<std.sync.Mutex<u64>> = std.sync.Shared.new_mutex<u64>(0u64)
 
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
@@ -409,6 +450,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         b.add(http.Method.Post, "/api/host/folder/open", 20u32)?
         b.add(http.Method.Post, "/api/auth/session", 22u32)?
         b.add(http.Method.Post, "/api/auth/logout", 23u32)?
+        b.add(http.Method.Post, "/api/host/rescan", 24u32)?
     }
 
     fn handle(mut req: http.Request) -> http.Response {
@@ -563,7 +605,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
         }
 
         // Host-only routes (/api/host/*) — require ephemeral PC host_key
-        if (route >= 7u32 && route <= 12u32) || route == 16u32 || route == 17u32 || route == 20u32 {
+        if (route >= 7u32 && route <= 12u32) || route == 16u32 || route == 17u32 || route == 20u32 || route == 24u32 {
             let hk = extract_host_key(req)
             let is_host = std.sync.Shared.with_mutex<SharedState, bool>(store, |mut st: SharedState| -> bool {
                 !hk.is_empty() && FastShare.auth.ct_eq(st.host_key, hk)
@@ -574,10 +616,17 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
 
             if route == 7u32 {
                 let maybe_body = std.sync.Shared.with_mutex<SharedState, Option<(str, u64)>>(store, |mut st: SharedState| -> Option<(str, u64)> {
+                    let prev_pending = st.pending.len()
                     FastShare.auth.prune_pending(mut st.pending, mono_ms)
+                    if st.pending.len() != prev_pending {
+                        st.state_rev += 1u64
+                    }
                     let etag = "\"fs-${st.state_rev}\""
                     if etag_matches(req, etag) {
                         return .None
+                    }
+                    if st.cached_host_rev == st.state_rev && !st.cached_host_json.is_empty() {
+                        return .Some((st.cached_host_json.clone(), st.state_rev))
                     }
                     let out = std.bytes.Bytes.with_capacity(512u64 + st.index.items.len() * 256u64)
                     let purl = "http://${st.lan_ip}:${st.port}/#pair=${st.qr_token}"
@@ -613,6 +662,8 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                     append_items_json(mut out, st.index.items, st.thumb_ids)
                     out.push_str("}")
                     let json = out.to_str() catch { std.Malformed { .. } => "{\"error\":\"encode_failed\"}" }
+                    st.cached_host_json = json.clone()
+                    st.cached_host_rev = st.state_rev
                     .Some((json, st.state_rev))
                 })
                 let .Some((body, cur_rev)) = maybe_body else {
@@ -709,6 +760,44 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(200u16, "{\"ok\":true,\"pairing_url\":${FastShare.json_util.q(purl)}}")
             }
 
+            // POST /api/host/rescan — scans active folder for newly dropped audio, video, photos, or files
+            if route == 24u32 {
+                let (sdir, max_up, snap_names, snap_hashes, snap_hidden) = std.sync.Shared.with_mutex<SharedState, (str, u64, Set<str>, Set<str>, Set<str>)>(store, |mut st: SharedState| -> (str, u64, Set<str>, Set<str>, Set<str>) {
+                    (st.storage_dir.clone(), st.max_upload_bytes, st.used_names.clone(), FastShare.store.hash_set(st.index), st.hidden_hashes.clone())
+                })
+                let discovered = FastShare.store.scan_new_items_snapshot(sdir, snap_names, snap_hashes, snap_hidden, today_str, max_up)
+                let (added, total_items, maybe_save) = std.sync.Shared.with_mutex<SharedState, (u64, u64, Option<(str, FastShare.model.IndexData, u64)>)>(store, |mut st: SharedState| -> (u64, u64, Option<(str, FastShare.model.IndexData, u64)>) {
+                    if st.storage_dir != sdir {
+                        return (0u64, st.index.items.len(), .None)
+                    }
+                    let count: u64 = 0u64
+                    for i in 0..discovered.len() {
+                        let it = discovered[i].clone()
+                        if st.sha_to_id.contains(it.sha256) || st.used_names.contains(it.filename) || st.in_flight_names.contains(it.filename) || st.hidden_hashes.contains(it.sha256) {
+                            continue
+                        }
+                        it.order_seq = st.index.next_seq
+                        let pos = st.index.items.len()
+                        st.id_to_pos.insert(it.id.clone(), pos)
+                        st.sha_to_id.insert(it.sha256.clone(), it.id.clone())
+                        st.used_names.insert(it.filename.clone())
+                        st.index.next_seq += 1u64
+                        st.index.items.push(move it)
+                        count += 1u64
+                    }
+                    if count > 0u64 {
+                        st.state_rev += 1u64
+                        st.last_event = "Detected ${count} new file(s)"
+                        return (count, st.index.items.len(), .Some((st.storage_dir.clone(), st.index.clone(), st.state_rev)))
+                    }
+                    (0u64, st.index.items.len(), .None)
+                })
+                if maybe_save is .Some((sd, idx_copy, rev)) {
+                    persist_index_unlocked(idx_write_lock, sd, idx_copy, rev)
+                }
+                return json_res(200u16, "{\"ok\":true,\"added\":${added},\"items_count\":${total_items}}")
+            }
+
             // POST /api/host/folder/open — opens active save folder in native OS file manager
             if route == 20u32 {
                 let cur_dir = std.sync.Shared.with_mutex<SharedState, str>(store, |mut st: SharedState| -> str { st.storage_dir.clone() })
@@ -754,6 +843,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 let new_idx = FastShare.store.load_index(target_dir)
                 let _ = FastShare.store.scan_existing_media_with_limit(target_dir, mut new_idx, today_str, max_up)
                 let new_thumbs = FastShare.store.scan_thumb_ids(target_dir)
+                let new_hidden = FastShare.store.load_hidden_set(target_dir)
                 let (count, idx_copy, rev) = std.sync.Shared.with_mutex<SharedState, (u64, FastShare.model.IndexData, u64)>(store, |mut st: SharedState| -> (u64, FastShare.model.IndexData, u64) {
                     // Keep currently paired devices working seamlessly after switching folders
                     for i in 0..st.index.devices.len() {
@@ -771,6 +861,8 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                     st.storage_dir = target_dir.clone()
                     st.index = move new_idx
                     st.thumb_ids = move new_thumbs
+                    st.hidden_hashes = move new_hidden
+                    rebuild_lookups(mut st)
                     st.state_rev += 1u64
                     st.last_event = "Folder changed"
                     (st.index.items.len(), st.index.clone(), st.state_rev)
@@ -783,7 +875,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             if route == 12u32 {
                 let media_id = req.param(0u64) ?? ""
                 let target_info = std.sync.Shared.with_mutex<SharedState, Option<(str, str, str)>>(store, |mut st: SharedState| -> Option<(str, str, str)> {
-                    if FastShare.store.find_by_id(st.index, media_id) is .Some(it) {
+                    if lookup_item_view(st, media_id) is .Some(it) {
                         if !FastShare.media.is_safe_single_filename(it.filename) {
                             return .None
                         }
@@ -803,6 +895,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 let snap = std.sync.Shared.with_mutex<SharedState, Option<(str, FastShare.model.IndexData, u64)>>(store, |mut st: SharedState| -> Option<(str, FastShare.model.IndexData, u64)> {
                     let _ = st.thumb_ids.remove(media_id)
                     if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(_) {
+                        rebuild_lookups(mut st)
                         st.state_rev += 1u64
                         st.last_event = "Moved to Trash: ${fname}"
                         return .Some((st.storage_dir.clone(), st.index.clone(), st.state_rev))
@@ -837,18 +930,23 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             return json_res(401u16, "{\"error\":\"unauthorized\"}")
         }
 
-        // GET /api/media (single-lock ETag-aware so idle phones receive 0-byte 304 responses)
+        // GET /api/media (single-lock ETag-aware + cached JSON so idle/burst polls skip re-encoding)
         if route == 4u32 {
             let maybe_payload = std.sync.Shared.with_mutex<SharedState, Option<(str, u64)>>(store, |mut st: SharedState| -> Option<(str, u64)> {
                 let etag = "\"fs-${st.state_rev}\""
                 if etag_matches(req, etag) {
                     return .None
                 }
+                if st.cached_media_rev == st.state_rev && !st.cached_media_json.is_empty() {
+                    return .Some((st.cached_media_json.clone(), st.state_rev))
+                }
                 let out = std.bytes.Bytes.with_capacity(256u64 + st.index.items.len() * 256u64)
                 out.push_str("{\"items\":")
                 append_items_json(mut out, st.index.items, st.thumb_ids)
                 out.push_str("}")
                 let json = out.to_str() catch { std.Malformed { .. } => "{\"items\":[]}" }
+                st.cached_media_json = json.clone()
+                st.cached_media_rev = st.state_rev
                 .Some((json, st.state_rev))
             })
             let .Some((payload, cur_rev)) = maybe_payload else {
@@ -858,7 +956,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             return json_res_etag(payload, "\"fs-${cur_rev}\"")
         }
 
-        // POST /api/media (binary photo/video upload — zero-copy durable atomic write)
+        // POST /api/media (binary photo/video/audio/file upload — zero-copy durable atomic write)
         if route == 5u32 {
             let raw_bytes = req.body_bytes()
             if raw_bytes.len == 0u64 {
@@ -868,11 +966,11 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             if raw_bytes.len > max_up {
                 return json_res(413u16, "{\"error\":\"file_too_large\"}")
             }
-            let .Some(det) = FastShare.media.detect_media(raw_bytes) else {
-                return json_res(415u16, "{\"error\":\"unsupported_media_type\"}")
+            let raw_name = FastShare.media.percent_decode(req.header("x-filename") ?? "file")
+            let .Some(det) = FastShare.media.detect_file(raw_bytes, raw_name) else {
+                return json_res(415u16, "{\"error\":\"unsupported_file_type\"}")
             }
 
-            let raw_name = FastShare.media.percent_decode(req.header("x-filename") ?? "photo")
             let mode_hdr = (req.header("x-transfer-mode") ?? "copy").trim()
             let mode_str = if mode_hdr == "move" { "move" } else { "copy" }
             let hash = FastShare.media.sha256_hex(raw_bytes)
@@ -881,22 +979,18 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(500u16, "{\"error\":\"rng_unavailable\"}")
             }
 
-            // Phase 1 (short lock): size check, dedupe check, reserve unique filename in in_flight_names
+            // Phase 1 (short lock): O(1) size check, dedupe check, zero-alloc unique filename reservation
             let prep = std.sync.Shared.with_mutex<SharedState, UploadPrep>(store, |mut st: SharedState| -> UploadPrep {
                 if raw_bytes.len > st.max_upload_bytes {
                     return .TooLarge
                 }
-                if FastShare.store.find_by_sha256(st.index, hash) is .Some(existing) {
+                if lookup_by_sha(st, hash) is .Some(existing) {
                     st.last_event = "Already synced: ${existing.filename}"
-                    return .Duplicate("{\"ok\":true,\"verified\":true,\"duplicate\":true,\"id\":${FastShare.json_util.q(existing.id)},\"filename\":${FastShare.json_util.q(existing.filename)},\"sha256\":${FastShare.json_util.q(existing.sha256)},\"size_bytes\":${existing.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}")
+                    return .Duplicate("{\"ok\":true,\"verified\":true,\"duplicate\":true,\"id\":${FastShare.json_util.q(existing.id)},\"filename\":${FastShare.json_util.q(existing.filename)},\"kind_label\":${FastShare.json_util.q(existing.kind_label)},\"sha256\":${FastShare.json_util.q(existing.sha256)},\"size_bytes\":${existing.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}")
                 }
-                let safe_name = FastShare.media.sanitize_filename(raw_name, det.ext)
-                let used = FastShare.store.filename_set(st.index)
-                let inflight = st.in_flight_names.items_view()
-                for i in 0..inflight.len {
-                    used.insert(inflight[i].clone())
-                }
-                let final_name = FastShare.media.unique_filename_set(safe_name, used)
+                let fallback_stem = FastShare.model.default_stem(det.kind)
+                let safe_name = FastShare.media.sanitize_filename_with_stem(raw_name, det.ext, fallback_stem)
+                let final_name = FastShare.media.unique_filename_two_sets(safe_name, st.used_names, st.in_flight_names)
                 st.in_flight_names.insert(final_name.clone())
                 .Ready { storage_dir: st.storage_dir.clone(), final_name: final_name }
             })
@@ -922,12 +1016,12 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(500u16, "{\"error\":\"disk_write_failed\"}")
             }
 
-            // Phase 3 (short lock): release reserved name, re-check parallel dedupe, commit item
-            let (res_json, cleanup_dup, snap) = std.sync.Shared.with_mutex<SharedState, (str, bool, Option<(str, FastShare.model.IndexData, u64)>)>(store, |mut st: SharedState| -> (str, bool, Option<(str, FastShare.model.IndexData, u64)>) {
+            // Phase 3 (short lock): release reserved name, O(1) parallel dedupe re-check, commit item
+            let (res_json, cleanup_dup, was_hidden, snap) = std.sync.Shared.with_mutex<SharedState, (str, bool, bool, Option<(str, FastShare.model.IndexData, u64)>)>(store, |mut st: SharedState| -> (str, bool, bool, Option<(str, FastShare.model.IndexData, u64)>) {
                 let _ = st.in_flight_names.remove(final_name)
-                if FastShare.store.find_by_sha256(st.index, hash) is .Some(existing) {
+                if lookup_by_sha(st, hash) is .Some(existing) {
                     st.last_event = "Already synced: ${existing.filename}"
-                    return ("{\"ok\":true,\"verified\":true,\"duplicate\":true,\"id\":${FastShare.json_util.q(existing.id)},\"filename\":${FastShare.json_util.q(existing.filename)},\"sha256\":${FastShare.json_util.q(existing.sha256)},\"size_bytes\":${existing.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}", true, .None)
+                    return ("{\"ok\":true,\"verified\":true,\"duplicate\":true,\"id\":${FastShare.json_util.q(existing.id)},\"filename\":${FastShare.json_util.q(existing.filename)},\"kind_label\":${FastShare.json_util.q(existing.kind_label)},\"sha256\":${FastShare.json_util.q(existing.sha256)},\"size_bytes\":${existing.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}", true, false, .None)
                 }
                 let item = FastShare.model.MediaItem {
                     id: new_id.clone(),
@@ -944,19 +1038,26 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                     created_at_ms: wall_ms,
                     transfer_mode: mode_str.clone(),
                 }
+                let pos = st.index.items.len()
+                st.id_to_pos.insert(item.id.clone(), pos)
+                st.sha_to_id.insert(item.sha256.clone(), item.id.clone())
+                st.used_names.insert(item.filename.clone())
+                let unhid = st.hidden_hashes.remove(hash)
                 st.index.next_seq += 1u64
                 st.index.items.push(item.clone())
                 st.state_rev += 1u64
                 st.last_event = "Saved ${final_name}"
-                let json = "{\"ok\":true,\"verified\":true,\"duplicate\":false,\"id\":${FastShare.json_util.q(item.id)},\"filename\":${FastShare.json_util.q(item.filename)},\"sha256\":${FastShare.json_util.q(item.sha256)},\"size_bytes\":${item.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}"
-                (json, false, .Some((st.storage_dir.clone(), st.index.clone(), st.state_rev)))
+                let json = "{\"ok\":true,\"verified\":true,\"duplicate\":false,\"id\":${FastShare.json_util.q(item.id)},\"filename\":${FastShare.json_util.q(item.filename)},\"kind_label\":${FastShare.json_util.q(item.kind_label)},\"sha256\":${FastShare.json_util.q(item.sha256)},\"size_bytes\":${item.size_bytes},\"transfer_mode\":${FastShare.json_util.q(mode_str)}}"
+                (json, false, unhid, .Some((st.storage_dir.clone(), st.index.clone(), st.state_rev)))
             })
             if cleanup_dup {
                 let _ = std.sys.Fs.remove(target_path) catch { std.sys.IoError { .. } => () }
             }
             if snap is .Some((sdir, idx_copy, rev)) {
                 std.sync.Shared.with_mutex<u64, ()>(idx_write_lock, |mut last_rev: u64| {
-                    let _ = FastShare.store.remove_hidden(sdir, hash) catch { std.sys.IoError { .. } => () }
+                    if was_hidden {
+                        let _ = FastShare.store.remove_hidden(sdir, hash) catch { std.sys.IoError { .. } => () }
+                    }
                     if rev < last_rev { return }
                     try {
                         FastShare.store.save_index(sdir, idx_copy)?
@@ -969,23 +1070,23 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             return json_res(200u16, res_json)
         }
 
-        // GET / HEAD /api/media/{id}/file (original bytes with HTTP Range 206 + ETag 304)
+        // GET / HEAD /api/media/{id}/file (original bytes with HTTP Range 206 + ETag 304 + document sandbox)
         if route == 6u32 || route == 21u32 {
             let media_id = req.param(0u64) ?? ""
-            let lookup = std.sync.Shared.with_mutex<SharedState, Option<(str, str, str, str)>>(store, |mut st: SharedState| -> Option<(str, str, str, str)> {
-                if FastShare.store.find_by_id(st.index, media_id) is .Some(it) {
+            let lookup = std.sync.Shared.with_mutex<SharedState, Option<(str, str, str, str, str)>>(store, |mut st: SharedState| -> Option<(str, str, str, str, str)> {
+                if lookup_item_view(st, media_id) is .Some(it) {
                     if !FastShare.media.is_safe_single_filename(it.filename) {
                         return .None
                     }
-                    return .Some((std.path.join(st.storage_dir, it.filename), it.mime_type, it.filename, it.sha256))
+                    return .Some((std.path.join(st.storage_dir, it.filename), it.mime_type, it.filename, it.kind_label, it.sha256))
                 }
                 .None
             })
-            let .Some((full_path, mime, fname, sha256)) = lookup else {
+            let .Some((full_path, mime, fname, kind_label, sha256)) = lookup else {
                 return json_res(404u16, "{\"error\":\"not_found\"}")
             }
             let dl = extract_query_param(query_str(req), "dl")
-            return serve_media_file(full_path, mime, fname, sha256, dl, req)
+            return serve_media_file(full_path, mime, fname, kind_label, sha256, dl, req)
         }
 
         // GET /api/media/{id}/thumb — fast 320px cached thumbnail with ETag/304 & NoFollow symlink protection
@@ -995,7 +1096,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(404u16, "{\"error\":\"not_found\"}")
             }
             let lookup = std.sync.Shared.with_mutex<SharedState, Option<(str, str, str, str, str)>>(store, |mut st: SharedState| -> Option<(str, str, str, str, str)> {
-                if FastShare.store.find_by_id(st.index, media_id) is .Some(it) {
+                if lookup_item_view(st, media_id) is .Some(it) {
                     if !FastShare.media.is_safe_single_filename(it.filename) {
                         return .None
                     }
@@ -1031,8 +1132,8 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                     .with_header("X-Content-Type-Options", "nosniff")
                     .with_header("Cache-Control", cache_ctrl)
             }
-            // Never read multi-MB original video files in the thumbnail endpoint
-            if kind_label == "video" {
+            // Never read multi-MB video, audio, or document files in the thumbnail endpoint
+            if kind_label != "image" {
                 return json_res(404u16, "{\"error\":\"thumb_missing\"}")
             }
             let fb_read: Option<Vec<u8>> = try {
@@ -1074,7 +1175,7 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
                 return json_res(415u16, "{\"error\":\"thumb_must_be_image\"}")
             }
             let prep = std.sync.Shared.with_mutex<SharedState, ThumbPrep>(store, |mut st: SharedState| -> ThumbPrep {
-                if FastShare.store.find_by_id(st.index, media_id).is_none() {
+                if lookup_item_view(st, media_id).is_none() {
                     return .Missing
                 }
                 let th_path = std.path.join(FastShare.store.thumbs_dir(st.storage_dir), "${media_id}.jpg")
@@ -1108,6 +1209,8 @@ pub layer FastShareHttp(cfg: FastShare.config.AppConfig, qr_token: str, host_key
             let snap = std.sync.Shared.with_mutex<SharedState, Option<(str, str, FastShare.model.IndexData, u64)>>(store, |mut st: SharedState| -> Option<(str, str, FastShare.model.IndexData, u64)> {
                 if FastShare.store.remove_by_id(mut st.index, media_id) is .Some(item) {
                     let _ = st.thumb_ids.remove(media_id)
+                    st.hidden_hashes.insert(item.sha256.clone())
+                    rebuild_lookups(mut st)
                     st.state_rev += 1u64
                     st.last_event = "Removed from gallery: ${item.filename}"
                     return .Some((st.storage_dir.clone(), item.sha256, st.index.clone(), st.state_rev))

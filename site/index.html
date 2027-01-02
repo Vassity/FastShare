@@ -6,15 +6,15 @@
 <meta name="page-type" content="software" />
 <meta name="site-kind" content="software" />
 <meta name="theme-color" content="#0f0f10" />
-<meta name="description" content="Move photos from your phone to your PC over Home Wi-Fi. No WhatsApp, no cloud, no compression. Built in Blood." />
-<meta property="og:title" content="FastShare — Home Wi-Fi Photo Sync" />
-<meta property="og:description" content="Move full-quality photos from your phone to your PC over Home Wi-Fi. No WhatsApp, no cloud, no compression. Built in Blood." />
+<meta name="description" content="Move photos, videos, audio (MP3, WAV, FLAC), and documents from your phone to your PC over Home Wi-Fi. Zero cloud, no compression. Built in Blood." />
+<meta property="og:title" content="FastShare — Home Wi-Fi File &amp; Media Sync" />
+<meta property="og:description" content="Move full-quality photos, videos, audio, and documents from your phone to your PC over Home Wi-Fi. Zero cloud, no compression. Built in Blood." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://fastshare-vassity.vercel.app" />
 <meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="FastShare — Home Wi-Fi Photo Sync" />
-<meta name="twitter:description" content="Zero-cloud photo sync between phone and PC over Home Wi-Fi. Built in Blood." />
-<title>FastShare — Home Wi-Fi Photo Sync</title>
+<meta name="twitter:title" content="FastShare — Home Wi-Fi File &amp; Media Sync" />
+<meta name="twitter:description" content="Zero-cloud photo, video, audio &amp; document sync between phone and PC over Home Wi-Fi. Built in Blood." />
+<title>FastShare — Home Wi-Fi File &amp; Media Sync</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg" />
 <style>
 :root{
@@ -246,6 +246,10 @@ h1{
 .m-f{background:linear-gradient(140deg,#2d2a24 0%,#141312 60%,#252930 100%)}
 .m-g{background:linear-gradient(155deg,#26242d 0%,#131216 56%,#28302c 100%)}
 .m-h{background:linear-gradient(135deg,#2a3036 0%,#131518 62%,#352c27 100%)}
+.m-tile.m-audio{background:radial-gradient(circle at 50% 28%,rgba(76,195,138,.18),transparent 65%),#141716;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding-bottom:18px;color:var(--green)}
+.m-tile.m-doc{background:radial-gradient(circle at 50% 28%,rgba(236,236,239,.1),transparent 65%),#161619;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding-bottom:18px;color:var(--fg)}
+.m-icon{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(15,15,16,.6);display:flex;align-items:center;justify-content:center}
+.m-tile.m-audio .m-icon{border-color:rgba(76,195,138,.35)}
 .mock-foot{
   margin-top:auto;
   padding-top:10px;
@@ -370,17 +374,17 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
   <div class="wrap hero">
     <div class="status-pill">
       <span class="dot"></span>
-      <span>v0.1.1 · Home Wi-Fi Only · Zero Cloud</span>
+      <span>v0.2.0 · Home Wi-Fi Only · Zero Cloud</span>
     </div>
-    <h1>Send photos from your phone to your PC. No WhatsApp.</h1>
+    <h1>Send photos, audio &amp; files from your phone to your PC.</h1>
     <p class="hero-sub">
-      A fast, minimalist photo app built in Blood. Scan a QR code on your Home Wi-Fi and move full-quality photos straight to any folder on your computer.
+      A fast, minimalist file &amp; media app built in Blood. Scan a QR code on your Home Wi-Fi and move full-quality photos, videos, MP3s, and documents straight to any folder on your computer.
     </p>
     <div class="hero-actions">
-      <a id="primaryDl" class="btn lg primary" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-linux-x86_64.tar.gz" download>Download FastShare</a>
+      <a id="primaryDl" class="btn lg primary" href="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-linux-x86_64.tar.gz" download>Download FastShare</a>
       <a class="btn lg" href="https://github.com/Vassity/FastShare" target="_blank" rel="noopener noreferrer">View on GitHub</a>
     </div>
-    <div class="hero-meta">Works with iPhone, iPad, and Android · Zero extra phone permissions · Original quality up to 256 MB</div>
+    <div class="hero-meta">Photos, Video, Audio (MP3, WAV, FLAC, M4A, OGG…) &amp; Docs (PDF, ZIP, DOCX, TXT…) · Original quality up to 256 MB</div>
 
     <!-- Live Interactive Orca-Style Preview of FastShare -->
     <div class="app-frame" aria-label="FastShare desktop interface preview">
@@ -416,9 +420,9 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
           </div>
           <div id="mockGrid" class="mock-grid">
             <div class="m-tile m-a"><span>IMG_4021.HEIC</span></div>
-            <div class="m-tile m-b"><span>IMG_4020.JPG</span></div>
+            <div class="m-tile m-audio"><div class="m-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><span>VOICE_NOTE.MP3</span></div>
             <div class="m-tile m-c"><span>CLIP_091.MOV</span></div>
-            <div class="m-tile m-d"><span>IMG_4019.HEIC</span></div>
+            <div class="m-tile m-doc"><div class="m-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><span>INVOICE.PDF</span></div>
             <div class="m-tile m-e"><span>IMG_4018.PNG</span></div>
             <div class="m-tile m-f"><span>IMG_4017.HEIC</span></div>
             <div class="m-tile m-g"><span>IMG_4016.JPG</span></div>
@@ -443,7 +447,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
       <div class="card">
         <div class="step-num">01</div>
         <h3>Open FastShare on your PC</h3>
-        <p>Download and run FastShare. Choose any folder where you want your photos saved — or keep the default <code>Pictures/FastShare</code>.</p>
+        <p>Download and run FastShare. Choose any folder where you want your files saved — or keep the default <code>Pictures/FastShare</code>.</p>
       </div>
       <div class="card">
         <div class="step-num">02</div>
@@ -453,7 +457,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
       <div class="card">
         <div class="step-num">03</div>
         <h3>Match the PIN &amp; send</h3>
-        <p>Confirm the 6-digit PIN matches on both screens and click Approve. Photos arrive immediately in original quality.</p>
+        <p>Confirm the 6-digit PIN matches on both screens and click Approve. Photos, videos, MP3s, and documents arrive immediately in original quality.</p>
       </div>
     </div>
   </div>
@@ -463,22 +467,22 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
   <div class="wrap">
     <div class="sec-label">Features</div>
     <h2>Built to feel instant and stay out of your way.</h2>
-    <p class="sec-sub">WhatsApp shrinks your photos. FastShare keeps every pixel and skips the cloud entirely.</p>
+    <p class="sec-sub">WhatsApp shrinks your media and blocks large files. FastShare keeps every byte and skips the cloud entirely.</p>
     <div class="feat-grid">
       <div class="card">
-        <div class="feat-tag"><span class="dot"></span>Performance</div>
-        <h3>Instant previews, live speed &amp; video thumbs</h3>
-        <p>Selected photos appear immediately with live byte-weighted progress, <strong>MB/s speed, and ETA</strong> across 4× parallel uploads. Cached 320px JPEG thumbnails load for both photos and videos while downloads stay 100% original.</p>
+        <div class="feat-tag"><span class="dot"></span>New in v0.2</div>
+        <h3>Audio, MP3s, documents &amp; inline player</h3>
+        <p>Send <strong>MP3, M4A, WAV, FLAC, OGG, Opus, AAC</strong>, plus <strong>PDF, ZIP, DOCX, XLSX, PPTX, 7Z, RAR, TXT, MD &amp; JSON</strong>. Play audio right inside the grid or lightbox deck with instant <code>Range</code> seeking.</p>
       </div>
       <div class="card">
-        <div class="feat-tag">Non-destructive</div>
-        <h3>3 clean gallery views + stats strip</h3>
-        <p>Switch between <strong>Transfer Order</strong>, <strong>By Date</strong>, and <strong>By Device</strong> with a compact stats strip, hover metadata scrim, and lightbox <strong>1× / 2× zoom &amp; Copy Image</strong> — without touching folders inside your phone.</p>
+        <div class="feat-tag">Folders &amp; Speed</div>
+        <h3>Folder drag-drop, rescan &amp; O(1) engine</h3>
+        <p>Drag entire folders onto FastShare, browse audio in any folder with the unrestricted picker, and hit <strong>↻ Rescan</strong> anytime. O(1) in-memory indexes, cached JSON, real <code>HEAD</code> lengths, and <code>DocumentFragment</code> rendering keep big libraries instant.</p>
       </div>
       <div class="card">
-        <div class="feat-tag">Safety first</div>
-        <h3>Remove from App vs Move to Trash</h3>
-        <p><strong>Remove from App</strong> hides photos from FastShare while keeping every file safe. <strong>Move to Trash</strong> sends files straight to your computer's Trash / Recycle Bin.</p>
+        <div class="feat-tag">Organization</div>
+        <h3>Filters, sorting &amp; safe removal</h3>
+        <p>Filter by <strong>Photos, Videos, Audio, or Files</strong>, sort by <strong>Newest, Oldest, Name, or Largest</strong>, and search with <code>/</code>. <strong>Remove from App</strong> keeps every file safe; <strong>Move to Trash</strong> is recoverable.</p>
       </div>
       <div class="card">
         <div class="feat-tag">Every device</div>
@@ -503,8 +507,8 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
     </div>
     <div class="steps" style="margin-top:16px">
       <div class="card">
-        <h3>Strict media-only filter</h3>
-        <p>Every upload is checked by magic bytes. Only safe photos and videos are accepted; scripts, executables, HTML, and SVG are rejected.</p>
+        <h3>Verified allowlist &amp; sandboxed docs</h3>
+        <p>Every upload is checked by magic bytes. Documents and archives always download with <code>attachment</code> + <code>CSP: sandbox</code>; SVG, HTML, shell scripts, and ELF/PE executables are rejected.</p>
       </div>
       <div class="card">
         <h3>PIN + PC Approve</h3>
@@ -521,7 +525,7 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
 <section id="download" style="border-bottom:none">
   <div class="wrap">
     <div class="sec-label">Download</div>
-    <h2>Get FastShare v0.1.1</h2>
+    <h2>Get FastShare v0.2.0</h2>
     <p class="sec-sub">Pick your computer below. Phones connect automatically by scanning the QR code — no app store download needed.</p>
     <div class="dl-grid">
       <div class="card dl-card">
@@ -529,21 +533,21 @@ footer{padding:36px 0;color:var(--dim);font-size:13px}
           <div class="dl-head"><h3>Linux</h3><span class="dl-badge ok">Ready</span></div>
           <p style="margin-top:8px">Single native binary for x86-64. Includes the optional LAN-only <code>ufw</code> firewall helper script.</p>
         </div>
-        <a class="btn primary" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-linux-x86_64.tar.gz" download>Download for Linux</a>
+        <a class="btn primary" href="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-linux-x86_64.tar.gz" download>Download for Linux</a>
       </div>
       <div class="card dl-card">
         <div>
           <div class="dl-head"><h3>macOS</h3><span class="dl-badge ok">Supported</span></div>
           <p style="margin-top:8px">Apple Silicon native build with automatic Wi-Fi IP detection and Finder Trash support.</p>
         </div>
-        <a class="btn" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-macos-arm64.tar.gz" download>Download for macOS</a>
+        <a class="btn" href="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-macos-arm64.tar.gz" download>Download for macOS</a>
       </div>
       <div class="card dl-card">
         <div>
           <div class="dl-head"><h3>Windows (.exe)</h3><span class="dl-badge exp">Experimental</span></div>
           <p style="margin-top:8px">Direct Windows x86-64 executable (<code>.exe</code>) built natively via GitHub Actions.</p>
         </div>
-        <a class="btn" href="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-windows-x86_64.exe" download>Download .exe</a>
+        <a class="btn" href="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-windows-x86_64.exe" download>Download .exe</a>
       </div>
     </div>
 
@@ -578,9 +582,9 @@ make build-headless
 // Detect OS for direct instant download
 (function(){
   var ua=navigator.userAgent||"";
-  var linuxUrl="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-linux-x86_64.tar.gz";
-  var macUrl="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-macos-arm64.tar.gz";
-  var winUrl="https://github.com/Vassity/FastShare/releases/download/v0.1.1/FastShare-windows-x86_64.exe";
+  var linuxUrl="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-linux-x86_64.tar.gz";
+  var macUrl="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-macos-arm64.tar.gz";
+  var winUrl="https://github.com/Vassity/FastShare/releases/download/v0.2.0/FastShare-windows-x86_64.exe";
   var el=document.getElementById("primaryDl");
   if(!el)return;
   if(/Win/i.test(ua)){el.textContent="Download for Windows (.exe)";el.href=winUrl;}
@@ -590,16 +594,24 @@ make build-headless
 
 // Interactive tab toggle inside the Orca window preview (actually regroups tiles)
 (function(){
+  var A_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+  var D_SVG='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
   var sample=[
     {cls:"m-a",name:"IMG_4021.HEIC",day:"Today",group:"My iPhone · Photos"},
-    {cls:"m-b",name:"IMG_4020.JPG",day:"Today",group:"My iPhone · Photos"},
+    {cls:"m-audio",icon:A_SVG,name:"VOICE_NOTE.MP3",day:"Today",group:"My iPhone · Audio"},
     {cls:"m-c",name:"CLIP_091.MOV",day:"Today",group:"My iPhone · Videos"},
-    {cls:"m-d",name:"IMG_4019.HEIC",day:"Yesterday",group:"My iPhone · Photos"},
+    {cls:"m-doc",icon:D_SVG,name:"INVOICE.PDF",day:"Yesterday",group:"Pixel 9 · Files"},
     {cls:"m-e",name:"IMG_4018.PNG",day:"Yesterday",group:"Pixel 9 · Photos"},
     {cls:"m-f",name:"IMG_4017.HEIC",day:"Yesterday",group:"My iPhone · Photos"},
     {cls:"m-g",name:"IMG_4016.JPG",day:"Yesterday",group:"Pixel 9 · Photos"},
     {cls:"m-h",name:"IMG_4015.JPG",day:"Yesterday",group:"Pixel 9 · Photos"}
   ];
+  function buildTile(t){
+    var el=document.createElement("div");el.className="m-tile "+t.cls;
+    if(t.icon){var ic=document.createElement("div");ic.className="m-icon";ic.innerHTML=t.icon;el.appendChild(ic);}
+    var sp=document.createElement("span");sp.textContent=t.name;el.appendChild(sp);
+    return el;
+  }
   function renderMock(view){
     var grid=document.getElementById("mockGrid");
     var h=document.getElementById("mockHeading");
@@ -608,10 +620,7 @@ make build-headless
     grid.innerHTML="";
     if(view==="order"){
       h.textContent="Gallery";m.textContent="8 items · Transfer Order";
-      sample.forEach(function(t){
-        var el=document.createElement("div");el.className="m-tile "+t.cls;
-        var sp=document.createElement("span");sp.textContent=t.name;el.appendChild(sp);grid.appendChild(el);
-      });
+      sample.forEach(function(t){grid.appendChild(buildTile(t));});
       return;
     }
     var groups=new Map();
@@ -620,15 +629,14 @@ make build-headless
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(t);
     });
+    var entries=Array.from(groups.entries());
+    if(view==="device")entries.sort(function(a,b){return a[0]<b[0]?-1:(a[0]>b[0]?1:0);});
     h.textContent=view==="date"?"By Date":"By Device";
-    m.textContent="8 items · "+groups.size+" groups";
-    groups.forEach(function(arr,label){
+    m.textContent="8 items · "+entries.length+" groups";
+    entries.forEach(function(pair){
       var hdr=document.createElement("div");hdr.className="mock-group-hdr";
-      hdr.textContent=label+" ("+arr.length+")";grid.appendChild(hdr);
-      arr.forEach(function(t){
-        var el=document.createElement("div");el.className="m-tile "+t.cls;
-        var sp=document.createElement("span");sp.textContent=t.name;el.appendChild(sp);grid.appendChild(el);
-      });
+      hdr.textContent=pair[0]+" ("+pair[1].length+")";grid.appendChild(hdr);
+      pair[1].forEach(function(t){grid.appendChild(buildTile(t));});
     });
   }
   document.querySelectorAll(".win-tab").forEach(function(btn){

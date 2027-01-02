@@ -4,22 +4,24 @@ pub const PAIR_TTL_MS: u64 = 5u64 * 60u64 * 1000u64 // 5 minutes
 
 /// Constant-time string comparison (avoids timing side-channels on tokens & PINs).
 pub fn ct_eq(a: str, b: str) -> bool {
-    let diff: u8 = if a.len() == b.len() { 0u8 } else { 1u8 }
-    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let diff: u8 = if ab.len == bb.len { 0u8 } else { 1u8 }
+    let n = if ab.len < bb.len { ab.len } else { bb.len }
     for i in 0..n {
-        diff = diff | (a.byte(i) ^ b.byte(i))
+        diff = diff | (ab[i] ^ bb[i])
     }
     diff == 0u8
 }
 
 /// Converts raw bytes to lowercase hex.
 pub fn bytes_to_hex(raw: [u8]) -> str {
-    let table: str = "0123456789abcdef"
+    let table: [u8] = "0123456789abcdef"
     let out = std.bytes.Bytes.with_capacity(raw.len * 2u64)
     for i in 0..raw.len {
         let b = raw[i]
-        out.push_byte(table.byte((b >> 4u8).to_u64()))
-        out.push_byte(table.byte((b & 0x0fu8).to_u64()))
+        out.push_byte(table[(b >> 4u8).to_u64()])
+        out.push_byte(table[(b & 0x0fu8).to_u64()])
     }
     out.to_str() catch { std.Malformed { .. } => "" }
 }

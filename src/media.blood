@@ -1,6 +1,6 @@
 namespace FastShare.media
 
-/// Result of inspecting uploaded file bytes against the strict media-only allowlist.
+/// Result of inspecting uploaded file bytes against the safe allowlist.
 pub struct DetectedMedia {
     pub kind: FastShare.model.MediaKind,
     pub mime_type: str,
@@ -9,14 +9,14 @@ pub struct DetectedMedia {
 
 /// Converts a 32-byte digest into lowercase hexadecimal text.
 pub fn hex32(digest: [u8; 32]) -> str {
-    let table: str = "0123456789abcdef"
+    let table: [u8] = "0123456789abcdef"
     let out = std.bytes.Bytes.with_capacity(64)
     for i in 0..32u64 {
         let b = digest[i]
         let hi = (b >> 4u8).to_u64()
         let lo = (b & 0x0fu8).to_u64()
-        out.push_byte(table.byte(hi))
-        out.push_byte(table.byte(lo))
+        out.push_byte(table[hi])
+        out.push_byte(table[lo])
     }
     out.to_str() catch { std.Malformed { .. } => "" }
 }
@@ -45,84 +45,479 @@ fn match_ascii(data: [u8], offset: u64, needle: str) -> bool {
     true
 }
 
-/// Strictly inspects leading magic bytes. Only safe raster images and MP4/MOV videos are accepted.
-/// SVG, HTML, shell scripts, executables, and arbitrary documents are rejected.
-pub fn detect_media(data: [u8]) -> Option<DetectedMedia> {
-    if data.len < 4 {
+fn contains_ascii(data: [u8], max_scan: u64, needle: str) -> bool {
+    let nb: [u8] = needle
+    let limit = if data.len < max_scan { data.len } else { max_scan }
+    if nb.len == 0u64 || nb.len > limit {
+        return false
+    }
+    let last = limit - nb.len
+    for off in 0..=last {
+        let matched = true
+        for j in 0..nb.len {
+            if data[off + j] != nb[j] {
+                matched = false
+                break
+            }
+        }
+        if matched {
+            return true
+        }
+    }
+    false
+}
+
+fn is_valid_mpeg_frame_at(data: [u8], off: u64) -> bool {
+    if off + 4u64 > data.len {
+        return false
+    }
+    let b0 = data[off]
+    let b1 = data[off + 1u64]
+    let b2 = data[off + 2u64]
+    if b0 != 0xff || (b1 & 0xe0u8) != 0xe0u8 {
+        return false
+    }
+    let ver = (b1 >> 3u8) & 0x03u8
+    let layer = (b1 >> 1u8) & 0x03u8
+    let bitrate_idx = (b2 >> 4u8) & 0x0fu8
+    let sr_idx = (b2 >> 2u8) & 0x03u8
+    // Reject reserved version/layer/sample-rate and free/invalid bitrate
+    ver != 0x01u8 && layer != 0x00u8 && bitrate_idx != 0x00u8 && bitrate_idx != 0x0fu8 && sr_idx != 0x03u8
+}
+
+fn is_valid_adts_aac(data: [u8]) -> bool {
+    if data.len < 7u64 {
+        return false
+    }
+    if data[0] != 0xff || (data[1] & 0xf6u8) != 0xf0u8 {
+        return false
+    }
+    let sr_idx = (data[2] >> 2u8) & 0x0fu8
+    if sr_idx > 12u8 {
+        return false
+    }
+    let frame_len: u64 = ((data[3] & 0x03u8).to_u64() << 11u64) |
+                         (data[4].to_u64() << 3u64) |
+                         ((data[5] >> 5u8).to_u64() & 0x07u64)
+    frame_len >= 7u64
+}
+
+fn is_asf_guid(data: [u8]) -> bool {
+    if data.len < 16u64 {
+        return false
+    }
+    let guid: [u8; 16] = [
+        0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11,
+        0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c,
+    ]
+    for i in 0..16u64 {
+        if data[i] != guid[i] {
+            return false
+        }
+    }
+    true
+}
+
+fn is_ole2_header(data: [u8]) -> bool {
+    if data.len < 8u64 {
+        return false
+    }
+    data[0] == 0xd0 && data[1] == 0xcf && data[2] == 0x11 && data[3] == 0xe0 &&
+    data[4] == 0xa1 && data[5] == 0xb1 && data[6] == 0x1a && data[7] == 0xe1
+}
+
+fn lower_ext(filename: str) -> str {
+    let raw: [u8] = filename.trim()
+    let last_dot: u64 = 0u64
+    let found = false
+    for i in 0..raw.len {
+        let b = raw[i]
+        if b == 47 || b == 92 { // reset on path separator
+            found = false
+        } else if b == 46 { // '.'
+            last_dot = i
+            found = true
+        }
+    }
+    if !found || last_dot + 1u64 >= raw.len {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(raw.len - last_dot)
+    for i in (last_dot + 1u64)..raw.len {
+        let b = raw[i]
+        let lb = if b >= 65 && b <= 90 { b + 32 } else { b }
+        out.push_byte(lb)
+    }
+    out.to_str() catch { std.Malformed { .. } => "" }
+}
+
+fn is_tar_gz_name(filename: str) -> bool {
+    let t = std.text.ascii_lower_str(filename.trim())
+    t.ends_with(".tar.gz")
+}
+
+fn looks_like_safe_text(data: [u8]) -> bool {
+    if data.len == 0u64 {
+        return false
+    }
+    let limit = if data.len < 512u64 { data.len } else { 512u64 }
+    let start: u64 = 0u64
+    // Skip optional UTF-8 BOM (EF BB BF)
+    if limit >= 3u64 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf {
+        start = 3u64
+    }
+    let first_non_ws: u64 = limit
+    for i in start..limit {
+        let b = data[i]
+        // Reject NUL and binary control bytes (allow \t=9, \n=10, \f=12, \r=13)
+        if b == 0u8 || (b < 32u8 && b != 9u8 && b != 10u8 && b != 12u8 && b != 13u8) {
+            return false
+        }
+        if first_non_ws == limit && b != 32u8 && b != 9u8 && b != 10u8 && b != 13u8 {
+            first_non_ws = i
+        }
+    }
+    if first_non_ws >= limit {
+        return true // whitespace-only text file
+    }
+    let lead = data[first_non_ws]
+    // Block HTML / SVG / XML payloads even when renamed to .txt / .md / .csv
+    if lead == 60u8 { // '<'
+        return false
+    }
+    // Block shell/script shebangs (#!)
+    if lead == 35u8 && first_non_ws + 1u64 < limit && data[first_non_ws + 1u64] == 33u8 {
+        return false
+    }
+    true
+}
+
+fn detect_zip_variant(hint_ext: str) -> DetectedMedia {
+    if hint_ext == "docx" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ext: "docx" }
+    }
+    if hint_ext == "xlsx" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ext: "xlsx" }
+    }
+    if hint_ext == "pptx" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.openxmlformats-officedocument.presentationml.presentation", ext: "pptx" }
+    }
+    if hint_ext == "odt" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.oasis.opendocument.text", ext: "odt" }
+    }
+    if hint_ext == "ods" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.oasis.opendocument.spreadsheet", ext: "ods" }
+    }
+    if hint_ext == "odp" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.oasis.opendocument.presentation", ext: "odp" }
+    }
+    if hint_ext == "epub" {
+        return DetectedMedia { kind: .Document, mime_type: "application/epub+zip", ext: "epub" }
+    }
+    if hint_ext == "cbz" {
+        return DetectedMedia { kind: .Document, mime_type: "application/vnd.comicbook+zip", ext: "cbz" }
+    }
+    DetectedMedia { kind: .Document, mime_type: "application/zip", ext: "zip" }
+}
+
+/// Inspects leading bytes and an optional filename hint against FastShare's safe allowlist.
+/// Supports images, videos, audio (MP3, WAV, FLAC, M4A, OGG, Opus, AAC, AIFF, CAF, WMA, MIDI, AMR),
+/// PDFs, Office/eBook documents, archives (ZIP, 7Z, RAR, GZ, TAR, XZ, ZST), and safe plain-text data.
+/// Rejects SVG, HTML, XML, shell scripts, ELF/PE executables, and arbitrary active markup.
+pub fn detect_file(data: [u8], filename_hint: str) -> Option<DetectedMedia> {
+    if data.len == 0u64 {
+        return .None
+    }
+    let hint_ext = lower_ext(filename_hint)
+
+    // Explicitly reject ELF binaries and Windows PE executables
+    if data.len >= 4u64 && data[0] == 0x7f && data[1] == 0x45 && data[2] == 0x4c && data[3] == 0x46 {
         return .None
     }
 
-    // Explicitly reject SVG / XML / HTML payloads even if mislabeled as images.
-    if data[0] == 60 { // '<'
+    // Explicitly reject SVG / XML / HTML payloads even if mislabeled.
+    if data[0] == 60u8 { // '<'
         return .None
     }
 
-    // JPEG: FF D8 FF
-    if data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff {
-        return .Some(DetectedMedia { kind: .Image, mime_type: "image/jpeg", ext: "jpg" })
+    // Exact AMR audio header (`#!AMR\n`) must precede the general `#!` script rejection.
+    if data.len >= 6u64 && match_ascii(data, 0u64, "#!AMR\n") {
+        return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/amr", ext: "amr" })
     }
 
-    // PNG: 89 50 4E 47 0D 0A 1A 0A
-    if data.len >= 8 &&
-       data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4e && data[3] == 0x47 &&
-       data[4] == 0x0d && data[5] == 0x0a && data[6] == 0x1a && data[7] == 0x0a {
-        return .Some(DetectedMedia { kind: .Image, mime_type: "image/png", ext: "png" })
+    // Reject shell / interpreter scripts
+    if data.len >= 2u64 && data[0] == 35u8 && data[1] == 33u8 { // "#!"
+        return .None
     }
 
-    // GIF: GIF87a or GIF89a
-    if match_ascii(data, 0, "GIF87a") || match_ascii(data, 0, "GIF89a") {
-        return .Some(DetectedMedia { kind: .Image, mime_type: "image/gif", ext: "gif" })
+    // --- IMAGES ---
+    if data.len >= 4u64 {
+        // JPEG: FF D8 FF
+        if data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff {
+            return .Some(DetectedMedia { kind: .Image, mime_type: "image/jpeg", ext: "jpg" })
+        }
+
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if data.len >= 8u64 &&
+           data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4e && data[3] == 0x47 &&
+           data[4] == 0x0d && data[5] == 0x0a && data[6] == 0x1a && data[7] == 0x0a {
+            return .Some(DetectedMedia { kind: .Image, mime_type: "image/png", ext: "png" })
+        }
+
+        // GIF: GIF87a or GIF89a
+        if match_ascii(data, 0u64, "GIF87a") || match_ascii(data, 0u64, "GIF89a") {
+            return .Some(DetectedMedia { kind: .Image, mime_type: "image/gif", ext: "gif" })
+        }
+
+        // BMP: BM + zero reserved header bytes (avoids colliding with plain text)
+        if data.len >= 14u64 && data[0] == 66u8 && data[1] == 77u8 &&
+           data[6] == 0u8 && data[7] == 0u8 && data[8] == 0u8 && data[9] == 0u8 {
+            return .Some(DetectedMedia { kind: .Image, mime_type: "image/bmp", ext: "bmp" })
+        }
+
+        // TIFF: II*\0 or MM\0*
+        if (data[0] == 0x49 && data[1] == 0x49 && data[2] == 0x2a && data[3] == 0x00) ||
+           (data[0] == 0x4d && data[1] == 0x4d && data[2] == 0x00 && data[3] == 0x2a) {
+            return .Some(DetectedMedia { kind: .Image, mime_type: "image/tiff", ext: "tiff" })
+        }
+
+        // RIFF containers: WEBP (image), WAVE (audio), AVI (video)
+        if data.len >= 12u64 && match_ascii(data, 0u64, "RIFF") {
+            if match_ascii(data, 8u64, "WEBP") {
+                return .Some(DetectedMedia { kind: .Image, mime_type: "image/webp", ext: "webp" })
+            }
+            if match_ascii(data, 8u64, "WAVE") {
+                return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/wav", ext: "wav" })
+            }
+            if match_ascii(data, 8u64, "AVI ") {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/x-msvideo", ext: "avi" })
+            }
+        }
+
+        // ISO BMFF containers (HEIC, HEIF, AVIF, MP4, MOV, M4V, 3GP, M4A, M4B, M4P): "ftyp" at offset 4
+        if data.len >= 12u64 && match_ascii(data, 4u64, "ftyp") {
+            if match_ascii(data, 8u64, "heic") || match_ascii(data, 8u64, "heix") ||
+               match_ascii(data, 8u64, "hevc") || match_ascii(data, 8u64, "hevx") {
+                return .Some(DetectedMedia { kind: .Image, mime_type: "image/heic", ext: "heic" })
+            }
+            if match_ascii(data, 8u64, "heim") || match_ascii(data, 8u64, "heis") ||
+               match_ascii(data, 8u64, "mif1") || match_ascii(data, 8u64, "msf1") {
+                return .Some(DetectedMedia { kind: .Image, mime_type: "image/heif", ext: "heif" })
+            }
+            if match_ascii(data, 8u64, "avif") || match_ascii(data, 8u64, "avis") {
+                return .Some(DetectedMedia { kind: .Image, mime_type: "image/avif", ext: "avif" })
+            }
+            if match_ascii(data, 8u64, "M4A ") || match_ascii(data, 8u64, "mp4a") ||
+               match_ascii(data, 8u64, "F4A ") {
+                return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/mp4", ext: "m4a" })
+            }
+            if match_ascii(data, 8u64, "M4B ") {
+                return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/mp4", ext: "m4b" })
+            }
+            if match_ascii(data, 8u64, "M4P ") {
+                return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/mp4", ext: "m4p" })
+            }
+            if match_ascii(data, 8u64, "qt  ") {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/quicktime", ext: "mov" })
+            }
+            if match_ascii(data, 8u64, "M4V ") || match_ascii(data, 8u64, "M4VH") {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/x-m4v", ext: "m4v" })
+            }
+            if match_ascii(data, 8u64, "3gp4") || match_ascii(data, 8u64, "3gp5") ||
+               match_ascii(data, 8u64, "3gp6") || match_ascii(data, 8u64, "3g2a") ||
+               match_ascii(data, 8u64, "3ge6") {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/3gpp", ext: "3gp" })
+            }
+            if match_ascii(data, 8u64, "isom") || match_ascii(data, 8u64, "iso2") ||
+               match_ascii(data, 8u64, "mp41") || match_ascii(data, 8u64, "mp42") ||
+               match_ascii(data, 8u64, "avc1") || match_ascii(data, 8u64, "mp4v") ||
+               match_ascii(data, 8u64, "dash") || match_ascii(data, 8u64, "f4v ") {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/mp4", ext: "mp4" })
+            }
+        }
+
+        // --- VIDEO (WebM / Matroska) ---
+        if data[0] == 0x1a && data[1] == 0x45 && data[2] == 0xdf && data[3] == 0xa3 {
+            if contains_ascii(data, 64u64, "webm") || hint_ext == "webm" {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/webm", ext: "webm" })
+            }
+            return .Some(DetectedMedia { kind: .Video, mime_type: "video/x-matroska", ext: "mkv" })
+        }
+
+        // --- AUDIO ---
+        // FLAC: fLaC
+        if match_ascii(data, 0u64, "fLaC") {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/flac", ext: "flac" })
+        }
+
+        // OGG / Opus / OGV (Theora)
+        if match_ascii(data, 0u64, "OggS") {
+            if contains_ascii(data, 96u64, "OpusHead") || hint_ext == "opus" {
+                return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/opus", ext: "opus" })
+            }
+            if contains_ascii(data, 96u64, "theora") || hint_ext == "ogv" {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/ogg", ext: "ogv" })
+            }
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/ogg", ext: "ogg" })
+        }
+
+        // AIFF / AIFC: FORM....AIFF / FORM....AIFC
+        if data.len >= 12u64 && match_ascii(data, 0u64, "FORM") &&
+           (match_ascii(data, 8u64, "AIFF") || match_ascii(data, 8u64, "AIFC")) {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/aiff", ext: "aiff" })
+        }
+
+        // Core Audio Format: caff
+        if match_ascii(data, 0u64, "caff") {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/x-caf", ext: "caf" })
+        }
+
+        // MIDI: MThd
+        if match_ascii(data, 0u64, "MThd") {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/midi", ext: "mid" })
+        }
+
+        // WMA / WMV (ASF container)
+        if is_asf_guid(data) {
+            if hint_ext == "wmv" {
+                return .Some(DetectedMedia { kind: .Video, mime_type: "video/x-ms-wmv", ext: "wmv" })
+            }
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/x-ms-wma", ext: "wma" })
+        }
+
+        // MP3 with ID3v2 tag header
+        if data.len >= 10u64 && match_ascii(data, 0u64, "ID3") && data[3] < 0xff && data[4] < 0xff {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/mpeg", ext: "mp3" })
+        }
+
+        // Raw MPEG Layer I/II/III audio frame sync (MP3)
+        if is_valid_mpeg_frame_at(data, 0u64) {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/mpeg", ext: "mp3" })
+        }
+
+        // Raw ADTS AAC audio frame sync
+        if is_valid_adts_aac(data) {
+            return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/aac", ext: "aac" })
+        }
+
+        // MP3 with leading zero-byte padding (only when filename ends in .mp3)
+        if hint_ext == "mp3" && data[0] == 0u8 {
+            let limit = if data.len < 512u64 { data.len } else { 512u64 }
+            for i in 1..limit {
+                if data[i] != 0u8 {
+                    if is_valid_mpeg_frame_at(data, i) {
+                        return .Some(DetectedMedia { kind: .Audio, mime_type: "audio/mpeg", ext: "mp3" })
+                    }
+                    break
+                }
+            }
+        }
+
+        // --- DOCUMENTS & ARCHIVES ---
+        // PDF: %PDF-
+        if data.len >= 5u64 && match_ascii(data, 0u64, "%PDF-") {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/pdf", ext: "pdf" })
+        }
+
+        // RTF: {\rtf
+        if data.len >= 5u64 && match_ascii(data, 0u64, "{\\rtf") {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/rtf", ext: "rtf" })
+        }
+
+        // ZIP / Office Open XML / OpenDocument / EPUB / CBZ
+        if (data[0] == 0x50 && data[1] == 0x4b && data[2] == 0x03 && data[3] == 0x04) ||
+           (data[0] == 0x50 && data[1] == 0x4b && data[2] == 0x05 && data[3] == 0x06) {
+            return .Some(detect_zip_variant(hint_ext))
+        }
+
+        // Legacy Office OLE2 documents (.doc, .xls, .ppt only — blocks .msi installers)
+        if is_ole2_header(data) {
+            if hint_ext == "doc" {
+                return .Some(DetectedMedia { kind: .Document, mime_type: "application/msword", ext: "doc" })
+            }
+            if hint_ext == "xls" {
+                return .Some(DetectedMedia { kind: .Document, mime_type: "application/vnd.ms-excel", ext: "xls" })
+            }
+            if hint_ext == "ppt" {
+                return .Some(DetectedMedia { kind: .Document, mime_type: "application/vnd.ms-powerpoint", ext: "ppt" })
+            }
+        }
+
+        // 7-Zip: 37 7A BC AF 27 1C
+        if data.len >= 6u64 &&
+           data[0] == 0x37 && data[1] == 0x7a && data[2] == 0xbc &&
+           data[3] == 0xaf && data[4] == 0x27 && data[5] == 0x1c {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/x-7z-compressed", ext: "7z" })
+        }
+
+        // RAR: Rar!\x1A\x07
+        if data.len >= 6u64 &&
+           data[0] == 0x52 && data[1] == 0x61 && data[2] == 0x72 &&
+           data[3] == 0x21 && data[4] == 0x1a && data[5] == 0x07 {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/vnd.rar", ext: "rar" })
+        }
+
+        // Gzip: 1F 8B 08 (preserves .tar.gz / .tgz compound extension)
+        if data[0] == 0x1f && data[1] == 0x8b && data[2] == 0x08 {
+            if is_tar_gz_name(filename_hint) {
+                return .Some(DetectedMedia { kind: .Document, mime_type: "application/gzip", ext: "tar.gz" })
+            }
+            if hint_ext == "tgz" {
+                return .Some(DetectedMedia { kind: .Document, mime_type: "application/gzip", ext: "tgz" })
+            }
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/gzip", ext: "gz" })
+        }
+
+        // XZ: FD 37 7A 58 5A 00
+        if data.len >= 6u64 &&
+           data[0] == 0xfd && data[1] == 0x37 && data[2] == 0x7a &&
+           data[3] == 0x58 && data[4] == 0x5a && data[5] == 0x00 {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/x-xz", ext: "xz" })
+        }
+
+        // Zstandard: 28 B5 2F FD
+        if data[0] == 0x28 && data[1] == 0xb5 && data[2] == 0x2f && data[3] == 0xfd {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/zstd", ext: "zst" })
+        }
+
+        // POSIX TAR: "ustar" at offset 257
+        if data.len >= 262u64 && match_ascii(data, 257u64, "ustar") {
+            return .Some(DetectedMedia { kind: .Document, mime_type: "application/x-tar", ext: "tar" })
+        }
     }
 
-    // WEBP: RIFF....WEBP
-    if data.len >= 12 && match_ascii(data, 0, "RIFF") && match_ascii(data, 8, "WEBP") {
-        return .Some(DetectedMedia { kind: .Image, mime_type: "image/webp", ext: "webp" })
-    }
-
-    // ISO BMFF containers (HEIC, HEIF, AVIF, MP4, MOV, M4V): "ftyp" at offset 4
-    if data.len >= 12 && match_ascii(data, 4, "ftyp") {
-        if match_ascii(data, 8, "heic") || match_ascii(data, 8, "heix") ||
-           match_ascii(data, 8, "hevc") || match_ascii(data, 8, "hevx") {
-            return .Some(DetectedMedia { kind: .Image, mime_type: "image/heic", ext: "heic" })
-        }
-        if match_ascii(data, 8, "heim") || match_ascii(data, 8, "heis") ||
-           match_ascii(data, 8, "mif1") || match_ascii(data, 8, "msf1") {
-            return .Some(DetectedMedia { kind: .Image, mime_type: "image/heif", ext: "heif" })
-        }
-        if match_ascii(data, 8, "avif") || match_ascii(data, 8, "avis") {
-            return .Some(DetectedMedia { kind: .Image, mime_type: "image/avif", ext: "avif" })
-        }
-        if match_ascii(data, 8, "qt  ") {
-            return .Some(DetectedMedia { kind: .Video, mime_type: "video/quicktime", ext: "mov" })
-        }
-        if match_ascii(data, 8, "M4V ") || match_ascii(data, 8, "M4VH") {
-            return .Some(DetectedMedia { kind: .Video, mime_type: "video/x-m4v", ext: "m4v" })
-        }
-        if match_ascii(data, 8, "isom") || match_ascii(data, 8, "iso2") ||
-           match_ascii(data, 8, "mp41") || match_ascii(data, 8, "mp42") ||
-           match_ascii(data, 8, "avc1") {
-            return .Some(DetectedMedia { kind: .Video, mime_type: "video/mp4", ext: "mp4" })
-        }
+    // Safe plain-text / subtitle / structured data files (strictly hint-gated + non-binary + no `<` or `#!`).
+    // Always served with Content-Disposition: attachment + CSP: sandbox by the server.
+    if (hint_ext == "txt" || hint_ext == "md" || hint_ext == "csv" || hint_ext == "json" ||
+        hint_ext == "log" || hint_ext == "srt" || hint_ext == "vtt") &&
+       looks_like_safe_text(data) {
+        return .Some(DetectedMedia { kind: .Document, mime_type: "text/plain; charset=utf-8", ext: hint_ext })
     }
 
     .None
 }
 
+/// Magic-byte check without filename hint (strictly binary signatures; preserves backwards compatibility).
+pub fn detect_media(data: [u8]) -> Option<DetectedMedia> {
+    detect_file(data, "")
+}
+
 /// Strips directory segments, path traversal (`..`), null bytes, and unsafe chars.
-/// Always enforces a safe extension matching the verified magic bytes.
-pub fn sanitize_filename(raw: str, verified_ext: str) -> str {
+/// Always enforces a safe extension matching the verified type.
+pub fn sanitize_filename_with_stem(raw: str, verified_ext: str, fallback_stem: str) -> str {
+    let rb: [u8] = raw
     // Take only the segment after the last '/' or '\'
     let start: u64 = 0u64
-    for i in 0..raw.len() {
-        let b = raw.byte(i)
+    for i in 0..rb.len {
+        let b = rb[i]
         if b == 47 || b == 92 { // '/' or '\'
-            start = i + 1
+            start = i + 1u64
         }
     }
 
-    let cleaned = std.bytes.Bytes.with_capacity(64)
-    for i in start..raw.len() {
-        let b = raw.byte(i)
+    let cleaned = std.bytes.Bytes.with_capacity(64u64)
+    for i in start..rb.len {
+        let b = rb[i]
         if b == 0 || b < 32 || b == 127 || b == 58 || b == 42 || b == 63 ||
            b == 34 || b == 60 || b == 62 || b == 124 {
             // Skip NUL, control chars, and Windows/POSIX reserved punctuation
@@ -132,35 +527,47 @@ pub fn sanitize_filename(raw: str, verified_ext: str) -> str {
     }
 
     let base_raw = (cleaned.to_str() catch { std.Malformed { .. } => "" }).trim()
-    // Strip any existing extension so the verified extension always wins
+    let base_lower = std.text.ascii_lower_str(base_raw)
     let stem = base_raw.clone()
-    let last_dot: u64 = 0u64
-    let found_dot = false
-    for i in 0..base_raw.len() {
-        if base_raw.byte(i) == 46 { // '.'
-            last_dot = i
-            found_dot = true
+    if base_lower.ends_with(".tar.gz") && base_raw.len() > 7u64 {
+        stem = base_raw[0..(base_raw.len() - 7u64)].trim()
+    } else {
+        // Strip any existing extension so the verified extension always wins
+        let br: [u8] = base_raw
+        let last_dot: u64 = 0u64
+        let found_dot = false
+        for i in 0..br.len {
+            if br[i] == 46 { // '.'
+                last_dot = i
+                found_dot = true
+            }
         }
-    }
-    if found_dot && last_dot > 0 {
-        stem = base_raw[0..last_dot].trim()
+        if found_dot && last_dot > 0u64 {
+            stem = base_raw[0..last_dot].trim()
+        }
     }
 
     // Reject empty or dot-only names
     if stem.is_empty() || stem == "." || stem == ".." {
-        stem = "photo"
+        stem = fallback_stem.clone()
     }
 
     // Cap length so filenames stay filesystem-friendly everywhere
-    if stem.len() > 80 {
-        let cut = stem.floor_char_boundary(80)
+    if stem.len() > 80u64 {
+        let cut = stem.floor_char_boundary(80u64)
         stem = stem[0..cut].trim()
         if stem.is_empty() {
-            stem = "photo"
+            stem = fallback_stem.clone()
         }
     }
 
     "${stem}.${verified_ext}"
+}
+
+/// Strips directory segments, path traversal (`..`), null bytes, and unsafe chars.
+/// Always enforces a safe extension matching the verified magic bytes.
+pub fn sanitize_filename(raw: str, verified_ext: str) -> str {
+    sanitize_filename_with_stem(raw, verified_ext, "photo")
 }
 
 /// Returns true if `name` is a single safe filename component (no separators, `..`, or control chars).
@@ -229,27 +636,38 @@ pub fn percent_decode(raw: str) -> str {
     out.to_str() catch { std.Malformed { .. } => raw.clone() }
 }
 
-/// Resolves filename collisions cleanly in O(1) per probe using a `Set<str>`.
-pub fn unique_filename_set(desired: str, existing: Set<str>) -> str {
-    if !existing.contains(desired) {
+/// Resolves filename collisions cleanly in O(1) per probe without cloning sets.
+pub fn unique_filename_two_sets(desired: str, used: Set<str>, in_flight: Set<str>) -> str {
+    if !used.contains(desired) && !in_flight.contains(desired) {
         return desired.clone()
     }
-    let last_dot: u64 = 0u64
-    let found_dot = false
-    let raw: [u8] = desired
-    for i in 0..raw.len {
-        if raw[i] == 46 {
-            last_dot = i
-            found_dot = true
+    let lower = std.text.ascii_lower_str(desired)
+    let stem = desired.clone()
+    let ext = ""
+    if lower.ends_with(".tar.gz") && desired.len() > 7u64 {
+        let cut = desired.len() - 7u64
+        stem = desired[0..cut].clone()
+        ext = desired[cut..desired.len()].clone()
+    } else {
+        let last_dot: u64 = 0u64
+        let found_dot = false
+        let raw: [u8] = desired
+        for i in 0..raw.len {
+            if raw[i] == 46 {
+                last_dot = i
+                found_dot = true
+            }
+        }
+        if found_dot && last_dot > 0u64 {
+            stem = desired[0..last_dot].clone()
+            ext = desired[last_dot..desired.len()].clone()
         }
     }
-    let stem = if found_dot && last_dot > 0 { desired[0..last_dot].clone() } else { desired.clone() }
-    let ext = if found_dot && last_dot > 0 { desired[last_dot..desired.len()].clone() } else { "" }
 
     let n: u64 = 2u64
     loop {
         let candidate = "${stem} (${n})${ext}"
-        if !existing.contains(candidate) {
+        if !used.contains(candidate) && !in_flight.contains(candidate) {
             return candidate
         }
         n += 1u64
@@ -257,6 +675,12 @@ pub fn unique_filename_set(desired: str, existing: Set<str>) -> str {
             return "${stem}-${n}${ext}"
         }
     }
+}
+
+/// Resolves filename collisions cleanly in O(1) per probe using a `Set<str>`.
+pub fn unique_filename_set(desired: str, existing: Set<str>) -> str {
+    let empty = Set.new<str>()
+    unique_filename_two_sets(desired, existing, empty)
 }
 
 /// Resolves filename collisions cleanly: `IMG_001.HEIC` -> `IMG_001 (2).HEIC`.

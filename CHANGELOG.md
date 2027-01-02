@@ -2,6 +2,34 @@
 
 All notable changes to FastShare are documented here.
 
+## [0.2.0] - 2027-01-02
+
+### Features
+- **Audio, Video, Image & Document Support:** Expanded `detect_file` (magic-byte verified with safe filename hints) to accept:
+  - **Audio:** `MP3` (ID3v2, raw MPEG Layer I/II/III frame sync, and zero-padded MP3s), `M4A`, `M4B`, `M4P`, `WAV`, `FLAC`, `OGG`, `OPUS`, `AAC` (ADTS), `AIFF`, `CAF`, `MIDI`, `WMA`, and exact `AMR` (`#!AMR\n`).
+  - **Images:** Added `BMP` (zero-reserved header check) and `TIFF` alongside `JPG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, and `AVIF`.
+  - **Videos:** Added `WEBM`, `MKV`, `3GP`, `AVI`, `OGV` (Theora), and `WMV` alongside `MP4`, `MOV`, and `M4V`.
+  - **Documents & Archives:** `PDF`, `RTF`, `ZIP`, Office/eBook ZIP formats (`DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `EPUB`, `CBZ`), legacy OLE2 (`DOC`, `XLS`, `PPT` — blocks `.msi`), `7Z`, `RAR`, `GZ` / `TGZ` / `TAR.GZ`, `XZ`, `ZST`, `TAR` (`ustar`), and safe text/data (`TXT`, `MD`, `CSV`, `JSON`, `LOG`, `SRT`, `VTT`).
+- **Unrestricted Folder Detection & File Picker:** Removed the `accept="image/*,video/*"` filter on the file picker so phones and PCs show MP3s, audio, PDFs, ZIPs, and documents when browsing folders.
+- **Recursive Folder Drop & Upload:** Drag and drop entire folders onto the PC app (recursive `webkitGetAsEntry` traversal, capped at depth 6 / 500 files) or use **Upload Folder from Browser…** inside the Save Location modal.
+- **On-Demand Folder Rescan:** Added host-only `POST /api/host/rescan` (unlocked hashing + race-safe commit) and **`↻` / Rescan** buttons in both the web app and native desktop window (`src/ui_app.blood`).
+- **Built-In Audio Player & Document Preview Cards:** Added one-tap inline Play/Pause buttons on audio tiles, a full lightbox audio deck (`Space` toggles play/pause, HTTP `Range` seeking), and safe document/archive cards showing SHA-256 short fingerprints.
+- **Expanded Filters, Sort & Shortcuts:** Added `All / Photos / Videos / Audio / Files` filter pills, sort selector (`Newest / Oldest / Name / Largest`), `/` shortcut to focus search, 4-way `By Device` grouping (`Photos`, `Videos`, `Audio`, `Files`), and real file `mtime` dates on folder auto-scan.
+
+### Performance
+- Maintained O(1) `id_to_pos`, `sha_to_id`, and `used_names` lookups inside `SharedState` with zero-allocation `unique_filename_two_sets` reservation during parallel uploads.
+- Cached `hidden.txt` hashes in memory (`hidden_hashes`) to eliminate per-upload disk reads when re-uploading non-hidden files.
+- Cached serialized JSON payloads for `GET /api/media` and `GET /api/host/state` keyed by `state_rev` (also invalidated when pending pairing requests expire).
+- Returned exact `Content-Length` on `HEAD /api/media/{id}/file` (both `200` and `206` ranges) via `http.Body.SizedEmpty(len)` without reading file bytes from disk.
+- Raised folder scan magic-byte sniff prefix from `32` to `512` bytes (catching `OpusHead`, `theora`, `webm`, `ustar` tar headers, and zero-padded MP3s) while skipping `.part` temp files and large unsupported binaries.
+- Used `let raw: [u8] = s` byte-slice borrows in `media.blood` and `auth.blood` hot loops and reused `std.text.eq_ignore_ascii_case`.
+- Batched gallery DOM renders with `DocumentFragment`, debounced search input (`60ms`), and skipped thumbnail generation/uploads for audio and document files.
+
+### Security
+- Forced `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` (plus `X-Content-Type-Options: nosniff`) on all document/archive responses to prevent origin XSS.
+- Continued strictly rejecting `SVG`, `HTML`, `XML`, `#!` interpreter scripts (except exact `#!AMR\n`), `ELF`, PE/executable headers, `.msi` OLE2 files, and HTML/scripts/binaries disguised as `.txt`.
+- Coerced unknown ZIP subtypes (such as `.apk` or `.jar`) to `.zip`, and kept `/api/media/{id}/thumb` strictly image-only (returning `404` immediately for audio, video, and document fallbacks).
+
 ## [0.1.1] - 2026-12-30
 
 ### Toolchain & Build

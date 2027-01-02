@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://fastshare-vassity.vercel.app">fastshare-vassity.vercel.app</a></strong> · Stop sending photos to yourself on WhatsApp.<br/>
-  A fast, minimalist, zero-cloud photo app built in <a href="https://github.com/anomalyco/blood">Blood</a> — connecting your iPhone, Android, and PC over your Home Wi-Fi in full original quality.
+  <strong><a href="https://fastshare-vassity.vercel.app">fastshare-vassity.vercel.app</a></strong> · Stop sending files and photos to yourself on WhatsApp.<br/>
+  A fast, minimalist, zero-cloud file &amp; media app built in <a href="https://github.com/anomalyco/blood">Blood</a> — connecting your iPhone, Android, and PC over your Home Wi-Fi in full original quality.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.1-1f1f22?style=flat-square" alt="Version 0.1.1" />
+  <img src="https://img.shields.io/badge/version-0.2.0-1f1f22?style=flat-square" alt="Version 0.2.0" />
   <img src="https://img.shields.io/badge/language-Blood_0.0.28-1f1f22?style=flat-square" alt="Blood 0.0.28" />
   <img src="https://img.shields.io/badge/network-Home_Wi--Fi_Only-4cc38a?style=flat-square" alt="Home Wi-Fi Only" />
   <img src="https://img.shields.io/badge/license-MIT-1f1f22?style=flat-square" alt="MIT License" />
@@ -26,22 +26,32 @@
 
 - **Minimalist Dark App UI** — clean matte grey/black Orca layout across both the web app (left sidebar rail on PC, thumb-friendly bottom bar on phone) and the native desktop window.
 - **One-Tap Launch & Saved Phones** — open straight to your **Saved Phones** list and a **real scannable QR code** (pure inline SVG, zero external CDNs).
-- **Fast Transfers & Instant Previews** —
-  - Instant local thumbnail previews appear the millisecond you pick photos.
+- **Photos, Videos, Audio & Documents** —
+  - **Images:** `JPG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, `AVIF`, `BMP`, `TIFF`
+  - **Videos:** `MP4`, `MOV`, `M4V`, `WEBM`, `MKV`, `3GP`, `AVI`, `OGV`, `WMV`
+  - **Audio:** `MP3` (ID3v2, raw MPEG sync & zero-padded), `M4A`, `M4B`, `M4P`, `WAV`, `FLAC`, `OGG`, `OPUS`, `AAC`, `AIFF`, `CAF`, `MIDI`, `WMA`, `AMR`
+  - **Documents & Archives:** `PDF`, `ZIP`, `DOCX`, `XLSX`, `PPTX`, `ODT`, `ODS`, `ODP`, `EPUB`, `CBZ`, `DOC`, `XLS`, `PPT`, `RTF`, `7Z`, `RAR`, `GZ` / `TGZ` / `TAR.GZ`, `XZ`, `ZST`, `TAR`, plus safe text/data (`TXT`, `MD`, `CSV`, `JSON`, `LOG`, `SRT`, `VTT`)
+  - **Strict safety checks** still reject `SVG`, `HTML`, `XML`, shell scripts (`#!` except exact `#!AMR\n`), `ELF`/`PE` executables, `.msi` installers, and disguised HTML/scripts renamed to `.txt`; unknown ZIP subtypes (e.g. `.apk`, `.jar`) are coerced to `.zip`, and documents/archives are always served with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox`.
+- **Built-In Audio Player & Safe File Cards** —
+  - Audio tiles include a **one-tap inline Play/Pause button** and a full **lightbox audio deck** with seeking and `Space` play/pause.
+  - Document and archive tiles display crisp type badges, sizes, and short **SHA-256** fingerprints in the preview modal.
+- **Fast Transfers, Instant Previews & O(1) Engine** —
+  - Unrestricted OS file picker shows **all** supported files inside your folders (no more hidden MP3s or audio!).
+  - **Drag & drop entire folders** (recursive upload with `webkitGetAsEntry`, plus **Upload Folder from Browser…** in the Save Location dialog) and **Rescan Folder (`↻`)** to pick up files dropped directly into your PC folder without restarting.
   - **4× parallel uploads** over Home Wi-Fi with live byte-weighted progress, **`MB/s` speed, and ETA** (zero-copy durable atomic writes on the server).
-  - Lightweight **`320px` cached JPEG thumbnails** (shown for both photos and uploaded videos across PC and phone!) keep the gallery blazing fast while storing and downloading **100% untouched original files** (up to **256 MB** per upload).
-  - HTTP **`Range` (`206 Partial Content`)**, **`HEAD`**, and **`ETag` / `304 Not Modified`** support for smooth iOS Safari video seeking and near-zero idle polling overhead.
-  - Compact **Gallery Stats Strip** (`photos · videos · total size`), tile **hover metadata scrim**, gallery **search**, **Photos/Videos filter**, **Select All**, active device filter chip, **Open Folder** button, phone **Disconnect** button, keyboard-accessible tiles, and touch-swipe fullscreen viewer with **`1× / 2×` zoom**, PC **Copy Image**, and keyboard shortcuts (`←` / `→` / `Z` / `Esc` / `Delete`).
+  - Server-side **O(1) in-memory indexes** (`id`, `sha256`, filename collision sets), zero-alloc filename reservation, cached `hidden.txt` set, and **cached serialized JSON responses** keep polling and large libraries instant.
+  - Lightweight **`320px` cached JPEG thumbnails** (photos & videos; skipped cleanly for audio/docs) keep the grid blazing fast while storing and downloading **100% untouched original files** (up to **256 MB** per upload).
+  - HTTP **`Range` (`206 Partial Content`)**, **`HEAD` with exact `Content-Length`**, and **`ETag` / `304 Not Modified`** support for smooth audio/video seeking and near-zero idle polling overhead.
+  - Compact **Stats Strip** (`photos · videos · audio · files · total size`), tile **hover metadata scrim**, **debounced search** (`/` shortcut), **All / Photos / Videos / Audio / Files** filters, **Sort** (`Newest / Oldest / Name / Largest`), **DocumentFragment** batched rendering, **Select All**, active device filter chip, **Open Folder** button, phone **Disconnect** button, keyboard-accessible tiles, and touch-swipe fullscreen viewer with **`1× / 2×` zoom**, PC **Copy Image**, and keyboard shortcuts (`←` / `→` / `Space` / `Z` / `/` / `Esc` / `Delete`).
   - **PWA manifest & app icon** (`/manifest.webmanifest`, `/icon.svg`) so **Add to Home Screen** looks and feels like a real app.
 - **3 Non-Destructive Display Tabs** *(never alters folders inside your phone)*:
-  1. **Transfer Order** — exact sequence photos arrived.
-  2. **By Date** — grouped chronologically (`YYYY-MM-DD`).
-  3. **By Device / Type** — grouped by device and photo/video type.
+  1. **Transfer Order** — exact sequence items arrived.
+  2. **By Date** — grouped chronologically (`YYYY-MM-DD`, using real file modified dates on folder scan).
+  3. **By Device / Type** — grouped by device and type (**Photos**, **Videos**, **Audio**, **Files**).
 - **Safe Removal vs Move to Trash** —
-  - **`Remove from App`** (on **both phone & PC**, multi-select `Select → Remove from App (N)`, and right-click) removes a photo **only from the FastShare app** — your file stays safe on both your PC and your phone.
+  - **`Remove from App`** (on **both phone & PC**, multi-select `Select → Remove from App (N)`, and right-click) removes an item **only from the FastShare app** — your file stays safe on both your PC and your phone.
   - **`Move to Trash`** (PC-only right-click, lightbox, and multi-select `Move to Trash (N)`) moves the file safely to your computer's **Trash / Recycle Bin** so mistakes are recoverable (`gio trash` / `trash-put` / XDG Trash on Linux, Finder Trash on macOS).
-- **Auto-Scan Existing Files** — any supported photo/video already placed inside `~/Pictures/FastShare` appears automatically on startup.
-- **Strictly Photo Gallery Only** — accepts only `JPG`, `PNG`, `GIF`, `WEBP`, `HEIC`, `HEIF`, `AVIF`, `MP4`, `MOV`, and `M4V` (verified by magic bytes). Disguised scripts, executables, HTML, and SVG (`image/svg+xml`) are rejected.
+- **Auto-Scan Existing Files** — any supported photo, video, audio file, or document already inside `~/Pictures/FastShare` appears automatically on startup (preserving file `mtime` dates and skipping `.part` temp files) — click **`↻`** anytime to rescan.
 
 ---
 

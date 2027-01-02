@@ -1,10 +1,12 @@
 namespace FastShare.model
 
-/// Media kind accepted by FastShare (strictly photo/video gallery files only).
+/// File kind accepted by FastShare (photos, videos, audio, and safe documents/archives).
 @derive(Copy, Eq, Show)
 pub enum MediaKind {
     Image,
     Video,
+    Audio,
+    Document,
 }
 
 /// The three non-destructive display tabs inside the FastShare PC desktop app.
@@ -99,6 +101,31 @@ pub fn kind_str(kind: MediaKind) -> str {
     match kind {
         .Image => "image",
         .Video => "video",
+        .Audio => "audio",
+        .Document => "document",
+    }
+}
+
+pub fn kind_plural(kind_label: str) -> str {
+    if kind_label == "video" { "Videos" }
+    else if kind_label == "audio" { "Audio" }
+    else if kind_label == "document" { "Files" }
+    else { "Photos" }
+}
+
+pub fn kind_display(kind_label: str) -> str {
+    if kind_label == "video" { "Video" }
+    else if kind_label == "audio" { "Audio" }
+    else if kind_label == "document" { "File" }
+    else { "Photo" }
+}
+
+pub fn default_stem(kind: MediaKind) -> str {
+    match kind {
+        .Image => "photo",
+        .Video => "video",
+        .Audio => "audio",
+        .Document => "file",
     }
 }
 
